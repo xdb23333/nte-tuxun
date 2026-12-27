@@ -6,7 +6,7 @@
 
 import { PanoViewer } from './pano-viewer.js';
 import { HethereauMapCanvas } from './map-canvas.js';
-import { formatHeadingDeg } from './scoring.js';
+import { formatHeadingDeg, getDifficultyLabel } from './scoring.js';
 
 const COMPASS_MARKS = [
   { deg: 0, label: 'N', cls: 'cardinal north' },
@@ -107,7 +107,7 @@ function renderSpotList() {
     row.className = `spot-row${idx === state.selectedIndex ? ' active' : ''}`;
     row.innerHTML = `
       <div class="sr-title">${escapeHtml(spot.title || '(未命名点位)')}</div>
-      <div class="sr-meta">${escapeHtml(spot.district || '未填区域')} · N=${Number(spot.northOffsetDeg || 0).toFixed(1)}°</div>
+      <div class="sr-meta">${escapeHtml(getDifficultyLabel(spot.difficulty))} · ${escapeHtml(spot.district || '未填区域')} · N=${Number(spot.northOffsetDeg || 0).toFixed(1)}°</div>
     `;
     row.addEventListener('click', () => selectSpot(idx));
     dom.spotList.appendChild(row);

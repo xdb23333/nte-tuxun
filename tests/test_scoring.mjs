@@ -88,3 +88,19 @@ test('formatHeadingDeg never outputs 360° near 359.6°', async () => {
   assert.equal(mod.formatHeadingDeg(0), '0°');
   assert.equal(mod.formatHeadingDeg(180.4), '180°');
 });
+
+test('filterSpotsByDifficulty filters easy/normal/hard/troll and all cleanly', async () => {
+  const { filterSpotsByDifficulty, getDifficultyLabel } = await import('../web/js/scoring.js');
+  const pool = [
+    { id: '1', difficulty: 'easy' },
+    { id: '2', difficulty: 'normal' },
+    { id: '3', difficulty: 'hard' },
+    { id: '4', difficulty: 'troll' },
+    { id: '5' },
+  ];
+  assert.equal(filterSpotsByDifficulty(pool, 'all').length, 5);
+  assert.deepEqual(filterSpotsByDifficulty(pool, 'easy').map(s => s.id), ['1']);
+  assert.deepEqual(filterSpotsByDifficulty(pool, 'normal').map(s => s.id), ['2', '5']);
+  assert.deepEqual(filterSpotsByDifficulty(pool, 'troll').map(s => s.id), ['4']);
+  assert.equal(getDifficultyLabel('troll'), '整人');
+});

@@ -288,7 +288,7 @@ def main() -> None:
     parser.add_argument("--spot-id", type=str, default=None, help="可选：自定义点位 ID")
     parser.add_argument("--title", type=str, default=None, help="可选：地点标题")
     parser.add_argument("--district", type=str, default="海特洛主城区", help="所属街区")
-    parser.add_argument("--difficulty", choices=("easy", "normal", "hard"), default="normal", help="难度等级")
+    parser.add_argument("--difficulty", choices=("easy", "normal", "hard", "troll"), default="normal", help="难度等级")
     parser.add_argument("--hint", type=str, default="", help="可选：线索提示")
     args = parser.parse_args()
 

@@ -106,8 +106,8 @@ def validate_spots_payload(payload: Any) -> list[str]:
             errors.append(f"{prefix}.district: 必须是字符串")
         if "hint" in spot and not isinstance(spot["hint"], str):
             errors.append(f"{prefix}.hint: 必须是字符串")
-        if "difficulty" in spot and spot["difficulty"] not in ("easy", "normal", "hard"):
-            errors.append(f"{prefix}.difficulty: 仅支持 easy / normal / hard")
+        if "difficulty" in spot and spot["difficulty"] not in ("easy", "normal", "hard", "troll"):
+            errors.append(f"{prefix}.difficulty: 仅支持 easy / normal / hard / troll")
         if "tags" in spot:
             tags = spot["tags"]
             if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):

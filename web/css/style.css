@@ -197,12 +197,12 @@ button, input, select, textarea {
 }
 
 .start-card {
-  width: 540px; max-width: 100%;
+  width: 560px; max-width: 100%; max-height: calc(100vh - 32px); overflow-y: auto;
   background: rgba(13, 19, 34, 0.94);
   border: 1px solid var(--border-strong);
-  border-radius: 22px; padding: 32px 30px 24px;
+  border-radius: 22px; padding: 28px 28px 22px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
-  display: flex; flex-direction: column; gap: 18px;
+  display: flex; flex-direction: column; gap: 15px;
 }
 .brand-pill {
   align-self: flex-start;
@@ -244,6 +244,25 @@ button, input, select, textarea {
   background: rgba(56, 189, 248, 0.16);
   border-color: var(--accent);
 }
+
+.diff-pills { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.diff-pill {
+  padding: 9px 6px; border-radius: 11px; text-align: center;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
+  cursor: pointer; transition: all 0.15s ease;
+}
+.diff-pill strong { display: block; font-size: 13px; margin-bottom: 2px; }
+.diff-pill span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.diff-pill:hover { border-color: rgba(125, 211, 252, 0.45); background: rgba(255,255,255,0.07); }
+.diff-pill.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: var(--accent);
+}
+.diff-pill.troll.active {
+  background: rgba(244, 114, 182, 0.18);
+  border-color: var(--accent-2);
+}
+.diff-pill.empty { opacity: 0.48; }
 
 .notice-banner {
   padding: 10px 12px; border-radius: 10px; font-size: 12px; line-height: 1.5;

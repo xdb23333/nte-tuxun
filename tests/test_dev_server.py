@@ -29,7 +29,7 @@ class TestDevServer(unittest.TestCase):
                     "minPitchDeg": -20.0,
                     "maxPitchDeg": 20.0,
                     "hint": "远处有雪山",
-                    "difficulty": "normal",
+                    "difficulty": "troll",
                     "tags": ["高架桥", "夕阳"],
                 }
             ],

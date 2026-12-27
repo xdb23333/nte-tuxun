@@ -6,6 +6,25 @@ export const PERFECT_RADIUS = 0.008;
 export const DECAY_RATE = 7.5;
 export const MAX_ROUND_SCORE = 5000;
 
+export const DIFFICULTY_META = {
+  all: { key: 'all', label: '全部混抽', shortLabel: '全部' },
+  easy: { key: 'easy', label: '简单观光', shortLabel: '简单' },
+  normal: { key: 'normal', label: '中等日常', shortLabel: '中等' },
+  hard: { key: 'hard', label: '硬核挑战', shortLabel: '硬核' },
+  troll: { key: 'troll', label: '阴间整人', shortLabel: '整人' },
+};
+
+export function getDifficultyLabel(difficulty) {
+  const key = typeof difficulty === 'string' ? difficulty : 'normal';
+  return (DIFFICULTY_META[key] && DIFFICULTY_META[key].shortLabel) || '中等';
+}
+
+export function filterSpotsByDifficulty(spots, difficulty = 'all') {
+  if (!Array.isArray(spots)) return [];
+  if (!difficulty || difficulty === 'all') return spots.slice();
+  return spots.filter((s) => (s.difficulty || 'normal') === difficulty);
+}
+
 /**
  * 计算按底图宽高比校正的归一化欧氏距离（基准尺度为 max(width, height)）。
  */
@@ -90,9 +109,12 @@ export function sampleRoundSpots(spots, desiredRounds = 5, rng = Math.random) {
 /**
  * 生成方便粘贴到群聊 / NGA / B站的一键战绩分享文案。
  */
-export function buildShareText(results, totalScore, maxTotalScore, gradeInfo) {
+export function buildShareText(results, totalScore, maxTotalScore, gradeInfo, modeLabel = '') {
+  const header = modeLabel
+    ? `【异环街溜子之战·海特洛市 · ${modeLabel}】`
+    : `【异环街溜子之战·海特洛市 360° 挑战】`;
   const lines = [
-    `【异环街溜子之战·海特洛市 360° 挑战】`,
+    header,
     `总分：${totalScore} / ${maxTotalScore}（${gradeInfo.grade} · ${gradeInfo.label}）`,
   ];
   results.forEach((r, idx) => {

@@ -6,13 +6,16 @@
 import { PanoViewer } from './pano-viewer.js';
 import { HethereauMapCanvas } from './map-canvas.js';
 import {
+  DIFFICULTY_META,
   MAX_ROUND_SCORE,
   buildShareText,
   computeGrade,
   computeNormalizedDistance,
   computeRoundScore,
+  filterSpotsByDifficulty,
   formatDistanceMeters,
   formatHeadingDeg,
+  getDifficultyLabel,
   sampleRoundSpots,
 } from './scoring.js';
 
@@ -56,6 +59,7 @@ const dom = {
   statSpotCount: document.getElementById('statSpotCount'),
   statRoundCount: document.getElementById('statRoundCount'),
   statBestScore: document.getElementById('statBestScore'),
+  diffPills: document.getElementById('diffPills'),
   modeRelax: document.getElementById('modeRelax'),
   modeTimed: document.getElementById('modeTimed'),
   poolNotice: document.getElementById('poolNotice'),
@@ -88,6 +92,7 @@ const app = {
   phase: 'start', // 'start' | 'playing' | 'round-result' | 'summary'
   mapMeta: null,
   allSpots: [],
+  difficulty: 'all',
   timedMode: false,
   rounds: [],
   currentIndex: 0,
@@ -111,16 +116,21 @@ function showToast(msg) {
   app.toastHandle = setTimeout(() => dom.toast.classList.add('hidden'), 2400);
 }
 
-function readBestScore(maxScore) {
+function readBestScore(maxScore, difficulty = 'all') {
   try {
     const raw = localStorage.getItem(BEST_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.byMax === 'object' && parsed.byMax !== null) {
+    if (parsed && typeof parsed.byDiffMax === 'object' && parsed.byDiffMax !== null) {
+      const val = parsed.byDiffMax[`${difficulty}_${maxScore}`];
+      if (Number.isFinite(val)) return { score: val, maxScore };
+    }
+    if (difficulty === 'all' && parsed && typeof parsed.byMax === 'object' && parsed.byMax !== null) {
       const val = parsed.byMax[String(maxScore)];
       return Number.isFinite(val) ? { score: val, maxScore } : null;
     }
     if (
+      difficulty === 'all' &&
       parsed &&
       Number.isFinite(parsed.score) &&
       Number.isFinite(parsed.maxScore) &&
@@ -134,17 +144,24 @@ function readBestScore(maxScore) {
   }
 }
 
-function writeBestScore(score, maxScore) {
+function writeBestScore(score, maxScore, difficulty = 'all') {
   try {
-    let store = { byMax: {} };
+    let store = { byMax: {}, byDiffMax: {} };
     const raw = localStorage.getItem(BEST_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.byMax === 'object' && parsed.byMax !== null) {
-        store = parsed;
+      if (parsed && typeof parsed === 'object') {
+        store = {
+          ...parsed,
+          byMax: parsed.byMax && typeof parsed.byMax === 'object' ? parsed.byMax : {},
+          byDiffMax: parsed.byDiffMax && typeof parsed.byDiffMax === 'object' ? parsed.byDiffMax : {},
+        };
       }
     }
-    store.byMax[String(maxScore)] = score;
+    store.byDiffMax[`${difficulty}_${maxScore}`] = score;
+    if (difficulty === 'all') {
+      store.byMax[String(maxScore)] = score;
+    }
     store.updatedAt = Date.now();
     localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(store));
   } catch (_) {
@@ -216,37 +233,63 @@ function setPhase(phase) {
   dom.minimapDock.classList.toggle('hidden', !inPlay);
 }
 
+function refreshDifficultyPills() {
+  if (!dom.diffPills) return;
+  const buttons = dom.diffPills.querySelectorAll('.diff-pill');
+  for (const btn of buttons) {
+    const diff = btn.dataset.diff || 'all';
+    const count = filterSpotsByDifficulty(app.allSpots, diff).length;
+    const countEl = btn.querySelector('[data-diff-count]');
+    if (countEl) countEl.textContent = `${count} 题`;
+    btn.classList.toggle('active', diff === app.difficulty);
+    btn.classList.toggle('empty', count === 0);
+  }
+}
+
 function refreshStartStats() {
-  const n = app.allSpots.length;
+  refreshDifficultyPills();
+  const pool = filterSpotsByDifficulty(app.allSpots, app.difficulty);
+  const totalN = app.allSpots.length;
+  const n = pool.length;
   const rounds = Math.min(DESIRED_ROUNDS, n);
-  dom.statSpotCount.textContent = `${n}`;
+  const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.all;
+
+  dom.statSpotCount.textContent = app.difficulty === 'all' ? `${n}` : `${n} / ${totalN}`;
   dom.statRoundCount.textContent = n > 0 ? `${rounds} 轮` : '0 轮';
 
   const maxScore = rounds * MAX_ROUND_SCORE;
-  const best = rounds > 0 ? readBestScore(maxScore) : null;
+  const best = rounds > 0 ? readBestScore(maxScore, app.difficulty) : null;
   dom.statBestScore.textContent = best ? `${best.score} / ${best.maxScore}` : '暂无记录';
 
-  if (n === 0) {
+  if (totalN === 0) {
     dom.poolNotice.className = 'notice-banner error';
     dom.poolNotice.textContent = '当前题库还没有已录入的点位。请先进入「本地录题工作台」添加至少 1 个 360° 点位即可开玩！';
     dom.poolNotice.classList.remove('hidden');
     dom.btnStartGame.disabled = true;
     dom.btnStartGame.textContent = '请先录入题库点位';
+  } else if (n === 0) {
+    dom.poolNotice.className = 'notice-banner error';
+    dom.poolNotice.textContent = `「${diffInfo.label}」题池目前还没有题目，请切换其他难度或在本地录题工作台分配难度。`;
+    dom.poolNotice.classList.remove('hidden');
+    dom.btnStartGame.disabled = true;
+    dom.btnStartGame.textContent = `「${diffInfo.shortLabel}」暂无题目`;
   } else if (n < DESIRED_ROUNDS) {
     dom.poolNotice.className = 'notice-banner';
-    dom.poolNotice.textContent = `当前题库共 ${n} 题，本局将自动按 ${n} 轮进行；录满 5 题后自动恢复经典 5 轮模式。`;
+    dom.poolNotice.textContent = `「${diffInfo.label}」题池目前共 ${n} 题，本局将按 ${n} 轮进行；录满 5 题后自动升级为完整 5 轮挑战。`;
     dom.poolNotice.classList.remove('hidden');
     dom.btnStartGame.disabled = false;
-    dom.btnStartGame.textContent = `开始 ${n} 轮探索`;
+    dom.btnStartGame.textContent = `开始 ${n} 轮 · ${diffInfo.label}`;
   } else {
     dom.poolNotice.classList.add('hidden');
     dom.btnStartGame.disabled = false;
-    dom.btnStartGame.textContent = '开始 5 轮街溜子之战';
+    dom.btnStartGame.textContent =
+      app.difficulty === 'all' ? '开始 5 轮街溜子之战' : `开始 5 轮 · ${diffInfo.label}`;
   }
 }
 
 async function startGame() {
-  const picked = sampleRoundSpots(app.allSpots, DESIRED_ROUNDS);
+  const pool = filterSpotsByDifficulty(app.allSpots, app.difficulty);
+  const picked = sampleRoundSpots(pool, DESIRED_ROUNDS);
   if (picked.length === 0) return;
 
   app.rounds = picked;
@@ -338,7 +381,8 @@ function submitCurrentRound(fromTimeout = false) {
 
 function showRoundResult(record) {
   setPhase('round-result');
-  dom.resRoundBadge.textContent = `第 ${record.roundIndex} / ${app.rounds.length} 轮结算`;
+  const diffLabel = getDifficultyLabel(record.spot.difficulty);
+  dom.resRoundBadge.textContent = `第 ${record.roundIndex} / ${app.rounds.length} 轮结算 · ${diffLabel}`;
   dom.resScore.textContent = String(record.score);
   dom.resScoreBar.style.width = '0%';
   requestAnimationFrame(() => {
@@ -387,14 +431,15 @@ function showFinalSummary() {
   const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
   const gradeInfo = computeGrade(totalScore, maxTotal);
 
+  const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.all;
   dom.sumGrade.textContent = gradeInfo.grade;
   dom.sumGradeLabel.textContent = gradeInfo.label;
-  dom.sumScoreLine.textContent = `总分 ${totalScore} / ${maxTotal}（共 ${app.rounds.length} 轮）`;
+  dom.sumScoreLine.textContent = `总分 ${totalScore} / ${maxTotal}（${diffInfo.label} · ${app.rounds.length} 轮）`;
 
-  const prevBest = readBestScore(maxTotal);
+  const prevBest = readBestScore(maxTotal, app.difficulty);
   const isNewBest = !prevBest || totalScore > prevBest.score;
   if (isNewBest && totalScore > 0) {
-    writeBestScore(totalScore, maxTotal);
+    writeBestScore(totalScore, maxTotal, app.difficulty);
     dom.sumBestNotice.classList.remove('hidden');
   } else {
     dom.sumBestNotice.classList.add('hidden');
@@ -442,7 +487,9 @@ async function copyShareSummary() {
   const totalScore = app.results.reduce((acc, r) => acc + r.score, 0);
   const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
   const gradeInfo = computeGrade(totalScore, maxTotal);
-  const text = buildShareText(app.results, totalScore, maxTotal, gradeInfo);
+  const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.all;
+  const modeLabel = app.difficulty === 'all' ? '' : diffInfo.label;
+  const text = buildShareText(app.results, totalScore, maxTotal, gradeInfo, modeLabel);
   try {
     await navigator.clipboard.writeText(text);
     showToast('战绩已复制到剪贴板，快去群里晒分吧！');
@@ -458,6 +505,15 @@ async function copyShareSummary() {
 }
 
 function bindUI() {
+  if (dom.diffPills) {
+    dom.diffPills.addEventListener('click', (e) => {
+      const btn = e.target.closest('.diff-pill');
+      if (!btn || !btn.dataset.diff) return;
+      app.difficulty = btn.dataset.diff;
+      refreshStartStats();
+    });
+  }
+
   dom.modeRelax.addEventListener('click', () => {
     app.timedMode = false;
     dom.modeRelax.classList.add('active');
