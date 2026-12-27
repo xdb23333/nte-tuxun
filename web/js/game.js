@@ -1,5 +1,5 @@
 /**
- * 异环图寻（NTE Tuxun）单人经典 5 轮正式游玩页主控逻辑。
+ * 异环街溜子之战·海特洛市 单人经典 5 轮正式游玩页主控逻辑。
  * 纯静态运行：仅读取 ./assets/map/map_meta.json 与 ./data/spots.json，零后端依赖。
  */
 
@@ -241,7 +241,7 @@ function refreshStartStats() {
   } else {
     dom.poolNotice.classList.add('hidden');
     dom.btnStartGame.disabled = false;
-    dom.btnStartGame.textContent = '开始 5 轮海特洛图寻';
+    dom.btnStartGame.textContent = '开始 5 轮街溜子之战';
   }
 }
 

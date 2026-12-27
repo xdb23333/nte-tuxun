@@ -1,5 +1,5 @@
 """
-异环图寻（NTE Tuxun）本地开发与录题服务器。
+异环街溜子之战·海特洛市 本地开发与录题服务器。
 - 仅监听 127.0.0.1:8765（不对外网暴露）
 - 直接以项目根目录为静态站点根，支持 / (index.html) 与 /editor.html
 - 提供 /api/panoramas、/api/spots (GET/POST) 供本地录题工作台读写 data/spots.json
@@ -288,7 +288,7 @@ class LocalThreadingServer(http.server.ThreadingHTTPServer):
 def main() -> None:
     handler = functools.partial(DevServerHandler, directory=str(ROOT))
     with LocalThreadingServer((HOST, PORT), handler) as httpd:
-        print(f"NTE Tuxun 本地服务已启动: http://{HOST}:{PORT}/", flush=True)
+        print(f"异环街溜子之战·海特洛市 本地服务已启动: http://{HOST}:{PORT}/", flush=True)
         print(f"本地录题工作台: http://{HOST}:{PORT}/editor.html", flush=True)
         httpd.serve_forever()
 

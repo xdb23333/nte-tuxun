@@ -1,5 +1,5 @@
 /**
- * 异环图寻（NTE Tuxun）核心纯逻辑：距离换算、指数衰减计分、罗盘归一化、抽题与战绩文案。
+ * 异环街溜子之战·海特洛市 核心纯逻辑：距离换算、指数衰减计分、罗盘归一化、抽题与战绩文案。
  */
 
 export const PERFECT_RADIUS = 0.008;
@@ -92,7 +92,7 @@ export function sampleRoundSpots(spots, desiredRounds = 5, rng = Math.random) {
  */
 export function buildShareText(results, totalScore, maxTotalScore, gradeInfo) {
   const lines = [
-    `【异环图寻 · 海特洛 360° 挑战】`,
+    `【异环街溜子之战·海特洛市 360° 挑战】`,
     `总分：${totalScore} / ${maxTotalScore}（${gradeInfo.grade} · ${gradeInfo.label}）`,
   ];
   results.forEach((r, idx) => {

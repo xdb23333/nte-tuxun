@@ -75,7 +75,7 @@ test('computeGrade and buildShareText format expected summary', () => {
     10000,
     computeGrade(4950, 10000),
   );
-  assert.match(text, /异环图寻/);
+  assert.match(text, /异环街溜子之战·海特洛市/);
   assert.match(text, /4950 \/ 10000/);
   assert.match(text, /高架桥/);
   assert.match(text, /超时未标点/);
