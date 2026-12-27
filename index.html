@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>异环图寻 · 海特洛市 360° 全景推理</title>
+  <link rel="stylesheet" href="./web/css/style.css" />
+</head>
+<body>
+  <!-- 全屏 360° 全景画布 -->
+  <canvas id="panoCanvas"></canvas>
+
+  <!-- 顶部校准罗盘 -->
+  <div class="compass-wrap hidden" id="compassWrap">
+    <div class="compass-track" id="compassTrack"></div>
+    <div class="compass-center"></div>
+    <div class="compass-deg" id="compassDeg">0°</div>
+  </div>
+
+  <!-- 左上角对局状态栏 -->
+  <div class="hud-top-left hidden" id="playingHud">
+    <div class="hud-bar">
+      <div class="hud-metric">
+        <span class="hud-label">当前轮次</span>
+        <span class="hud-val" id="hudRound">1 / 5</span>
+      </div>
+      <div class="hud-divider"></div>
+      <div class="hud-metric">
+        <span class="hud-label">累计得分</span>
+        <span class="hud-val accent" id="hudScore">0</span>
+      </div>
+      <div class="hud-divider hidden" id="hudTimerDivider"></div>
+      <div class="hud-metric hidden" id="hudTimerWrap">
+        <span class="hud-label">倒计时</span>
+        <span class="hud-val" id="hudTimer">60s</span>
+      </div>
+    </div>
+    <div class="hud-actions">
+      <button class="btn btn-sm" id="btnResetPano">重置视角</button>
+      <button class="btn btn-sm hidden" id="btnShowHint">查看线索提示</button>
+      <button class="btn btn-sm" id="btnBackMenu">返回首页</button>
+    </div>
+    <div class="hint-box hidden" id="hintBox"></div>
+  </div>
+
+  <!-- 右下角海特洛互动小地图 -->
+  <div class="minimap-dock hidden" id="minimapDock">
+    <div class="minimap-header">
+      <div class="minimap-title">海特洛市大地图 · 点击插旗</div>
+      <div class="minimap-tools">
+        <button class="btn btn-sm" id="btnFocusCity" title="回到海特洛主城区">聚焦城区</button>
+        <button class="btn btn-sm" id="btnPinMap" title="锁定/取消大图尺寸">锁定大图</button>
+      </div>
+    </div>
+    <div class="minimap-canvas-wrap">
+      <canvas id="playMapCanvas" class="map-canvas"></canvas>
+    </div>
+    <div class="minimap-footer">
+      <span class="pin-status" id="pinStatus">请在地图上点击选点</span>
+      <button class="btn btn-primary" id="btnSubmitGuess" disabled>确认猜测 (Space)</button>
+    </div>
+  </div>
+
+  <!-- 开局首页弹窗 -->
+  <div class="overlay" id="startOverlay">
+    <div class="start-card">
+      <div class="brand-pill">NTE TUXUN · 360° HETHEREAU</div>
+      <h1 class="start-title">异环图寻 · 海特洛市</h1>
+      <p class="start-desc">
+        置身海特洛市 360° 实景街区，借助招牌、天际线、道路与校准罗盘推理你的真实位置，在高清大地图上精准插旗。单轮满分 5,000 分，5 轮角逐「海特洛活地图」！
+      </p>
+
+      <div class="stat-grid">
+        <div class="stat-tile">
+          <div class="k">可用 360° 点位</div>
+          <div class="v" id="statSpotCount">--</div>
+        </div>
+        <div class="stat-tile">
+          <div class="k">本局轮数</div>
+          <div class="v" id="statRoundCount">--</div>
+        </div>
+        <div class="stat-tile">
+          <div class="k">历史最高分</div>
+          <div class="v" id="statBestScore">--</div>
+        </div>
+      </div>
+
+      <div class="mode-row">
+        <span class="hud-label">选择计时模式</span>
+        <div class="mode-pills">
+          <button class="mode-pill active" id="modeRelax" type="button">
+            <strong>不限时探索</strong>
+            <span>自由环顾街景，慢慢考据招牌细节</span>
+          </button>
+          <button class="mode-pill" id="modeTimed" type="button">
+            <strong>60 秒限时挑战</strong>
+            <span>每轮 60 秒倒计时，考验街头直觉</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="notice-banner hidden" id="poolNotice"></div>
+
+      <button class="btn btn-primary btn-lg" id="btnStartGame" disabled>正在加载海特洛地图与题库...</button>
+
+      <div class="start-footer">
+        <span>美术与地图素材归属 Perfect World / Hotta Studio · 非商用粉丝同人作品</span>
+        <a href="./editor.html">本地录题工作台 →</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 单轮结算弹窗 -->
+  <div class="overlay hidden" id="roundResultOverlay">
+    <div class="result-shell">
+      <div class="result-map-pane">
+        <canvas id="resultMapCanvas" class="map-canvas"></canvas>
+      </div>
+      <div class="result-side">
+        <div class="brand-pill" id="resRoundBadge">第 1 轮结算</div>
+        <div class="score-hero">
+          <div class="hud-label">本轮得分</div>
+          <div>
+            <span class="score-big" id="resScore">0</span>
+            <span class="score-max"> / 5000</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="resScoreBar"></div>
+          </div>
+          <div class="hud-sub" style="margin-top: 8px; font-size: 13px; color: #fde68a;" id="resDistanceText"></div>
+        </div>
+
+        <div class="meta-card">
+          <h3 id="resSpotTitle">--</h3>
+          <div style="color: var(--muted); font-size: 12px;" id="resSpotDistrict"></div>
+          <div style="margin-top: 8px; color: #cbd5e1;" id="resSpotHint"></div>
+          <div class="tag-list" id="resSpotTags"></div>
+        </div>
+
+        <div class="side-actions">
+          <button class="btn btn-primary btn-lg" id="btnNextRound">下一轮 (Space)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 终局总览弹窗 -->
+  <div class="overlay hidden" id="summaryOverlay">
+    <div class="result-shell">
+      <div class="result-map-pane">
+        <canvas id="summaryMapCanvas" class="map-canvas"></canvas>
+      </div>
+      <div class="result-side">
+        <div class="brand-pill">本局探索完结</div>
+        <div class="grade-row">
+          <div class="grade-badge" id="sumGrade">S</div>
+          <div>
+            <div style="font-size: 18px; font-weight: 800;" id="sumGradeLabel">海特洛活地图</div>
+            <div style="font-size: 13px; color: var(--muted);" id="sumScoreLine">总分 0 / 25000</div>
+          </div>
+        </div>
+        <div class="notice-banner hidden" id="sumBestNotice">🎉 刷新个人历史最高分纪录！</div>
+        <div class="round-list" id="sumRoundList"></div>
+        <div class="side-actions">
+          <button class="btn" id="btnCopyShare">一键复制战绩</button>
+          <button class="btn btn-primary" id="btnPlayAgain">再来一局</button>
+        </div>
+        <button class="btn btn-sm" id="btnSummaryMenu">返回首页</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script type="module" src="./web/js/game.js"></script>
+</body>
+</html>

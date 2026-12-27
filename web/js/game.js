@@ -1,0 +1,547 @@
+/**
+ * 异环图寻（NTE Tuxun）单人经典 5 轮正式游玩页主控逻辑。
+ * 纯静态运行：仅读取 ./assets/map/map_meta.json 与 ./data/spots.json，零后端依赖。
+ */
+
+import { PanoViewer } from './pano-viewer.js';
+import { HethereauMapCanvas } from './map-canvas.js';
+import {
+  MAX_ROUND_SCORE,
+  buildShareText,
+  computeGrade,
+  computeNormalizedDistance,
+  computeRoundScore,
+  formatDistanceMeters,
+  sampleRoundSpots,
+} from './scoring.js';
+
+const BEST_STORAGE_KEY = 'nte_tuxun_best_v1';
+const DESIRED_ROUNDS = 5;
+const TIMED_SECONDS = 60;
+
+const COMPASS_MARKS = [
+  { deg: 0, label: 'N', cls: 'cardinal north' },
+  { deg: 45, label: 'NE', cls: '' },
+  { deg: 90, label: 'E', cls: 'cardinal' },
+  { deg: 135, label: 'SE', cls: '' },
+  { deg: 180, label: 'S', cls: 'cardinal' },
+  { deg: 225, label: 'SW', cls: '' },
+  { deg: 270, label: 'W', cls: 'cardinal' },
+  { deg: 315, label: 'NW', cls: '' },
+];
+
+const dom = {
+  panoCanvas: document.getElementById('panoCanvas'),
+  compassWrap: document.getElementById('compassWrap'),
+  compassTrack: document.getElementById('compassTrack'),
+  compassDeg: document.getElementById('compassDeg'),
+  playingHud: document.getElementById('playingHud'),
+  hudRound: document.getElementById('hudRound'),
+  hudScore: document.getElementById('hudScore'),
+  hudTimerDivider: document.getElementById('hudTimerDivider'),
+  hudTimerWrap: document.getElementById('hudTimerWrap'),
+  hudTimer: document.getElementById('hudTimer'),
+  btnResetPano: document.getElementById('btnResetPano'),
+  btnShowHint: document.getElementById('btnShowHint'),
+  btnBackMenu: document.getElementById('btnBackMenu'),
+  hintBox: document.getElementById('hintBox'),
+  minimapDock: document.getElementById('minimapDock'),
+  playMapCanvas: document.getElementById('playMapCanvas'),
+  btnFocusCity: document.getElementById('btnFocusCity'),
+  btnPinMap: document.getElementById('btnPinMap'),
+  pinStatus: document.getElementById('pinStatus'),
+  btnSubmitGuess: document.getElementById('btnSubmitGuess'),
+  startOverlay: document.getElementById('startOverlay'),
+  statSpotCount: document.getElementById('statSpotCount'),
+  statRoundCount: document.getElementById('statRoundCount'),
+  statBestScore: document.getElementById('statBestScore'),
+  modeRelax: document.getElementById('modeRelax'),
+  modeTimed: document.getElementById('modeTimed'),
+  poolNotice: document.getElementById('poolNotice'),
+  btnStartGame: document.getElementById('btnStartGame'),
+  roundResultOverlay: document.getElementById('roundResultOverlay'),
+  resultMapCanvas: document.getElementById('resultMapCanvas'),
+  resRoundBadge: document.getElementById('resRoundBadge'),
+  resScore: document.getElementById('resScore'),
+  resScoreBar: document.getElementById('resScoreBar'),
+  resDistanceText: document.getElementById('resDistanceText'),
+  resSpotTitle: document.getElementById('resSpotTitle'),
+  resSpotDistrict: document.getElementById('resSpotDistrict'),
+  resSpotHint: document.getElementById('resSpotHint'),
+  resSpotTags: document.getElementById('resSpotTags'),
+  btnNextRound: document.getElementById('btnNextRound'),
+  summaryOverlay: document.getElementById('summaryOverlay'),
+  summaryMapCanvas: document.getElementById('summaryMapCanvas'),
+  sumGrade: document.getElementById('sumGrade'),
+  sumGradeLabel: document.getElementById('sumGradeLabel'),
+  sumScoreLine: document.getElementById('sumScoreLine'),
+  sumBestNotice: document.getElementById('sumBestNotice'),
+  sumRoundList: document.getElementById('sumRoundList'),
+  btnCopyShare: document.getElementById('btnCopyShare'),
+  btnPlayAgain: document.getElementById('btnPlayAgain'),
+  btnSummaryMenu: document.getElementById('btnSummaryMenu'),
+  toast: document.getElementById('toast'),
+};
+
+const app = {
+  phase: 'start', // 'start' | 'playing' | 'round-result' | 'summary'
+  mapMeta: null,
+  allSpots: [],
+  timedMode: false,
+  rounds: [],
+  currentIndex: 0,
+  results: [],
+  currentPin: null,
+  timerLeft: TIMED_SECONDS,
+  timerHandle: null,
+  panoViewer: null,
+  playMap: null,
+  resultMap: null,
+  summaryMap: null,
+  compassEls: [],
+  toastHandle: null,
+};
+
+function showToast(msg) {
+  dom.toast.textContent = msg;
+  dom.toast.classList.remove('hidden');
+  clearTimeout(app.toastHandle);
+  app.toastHandle = setTimeout(() => dom.toast.classList.add('hidden'), 2400);
+}
+
+function readBestScore() {
+  try {
+    const raw = localStorage.getItem(BEST_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeBestScore(score, maxScore) {
+  try {
+    localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify({ score, maxScore, updatedAt: Date.now() }));
+  } catch (_) {
+    // ignore private browsing quota errors
+  }
+}
+
+function initCompass() {
+  app.compassEls = COMPASS_MARKS.map((m) => {
+    const el = document.createElement('div');
+    el.className = `compass-tick ${m.cls}`.trim();
+    el.textContent = m.label;
+    dom.compassTrack.appendChild(el);
+    return { ...m, el };
+  });
+}
+
+function updateCompass(headingDeg) {
+  dom.compassDeg.textContent = `${Math.round(headingDeg)}°`;
+  for (const m of app.compassEls) {
+    let diff = m.deg - headingDeg;
+    if (diff > 180) diff -= 360;
+    if (diff < -180) diff += 360;
+    const pct = 50 + (diff / 90) * 50;
+    m.el.style.left = `${pct}%`;
+    m.el.style.opacity = Math.abs(diff) > 95 ? 0 : Math.max(0.24, 1 - Math.abs(diff) / 95);
+  }
+}
+
+function stopTimer() {
+  if (app.timerHandle) {
+    clearInterval(app.timerHandle);
+    app.timerHandle = null;
+  }
+}
+
+function startTimer() {
+  stopTimer();
+  if (!app.timedMode) {
+    dom.hudTimerDivider.classList.add('hidden');
+    dom.hudTimerWrap.classList.add('hidden');
+    return;
+  }
+  app.timerLeft = TIMED_SECONDS;
+  dom.hudTimerDivider.classList.remove('hidden');
+  dom.hudTimerWrap.classList.remove('hidden');
+  dom.hudTimer.textContent = `${app.timerLeft}s`;
+  dom.hudTimer.classList.remove('warn');
+
+  app.timerHandle = setInterval(() => {
+    app.timerLeft -= 1;
+    dom.hudTimer.textContent = `${Math.max(0, app.timerLeft)}s`;
+    dom.hudTimer.classList.toggle('warn', app.timerLeft <= 10);
+    if (app.timerLeft <= 0) {
+      stopTimer();
+      submitCurrentRound(true);
+    }
+  }, 1000);
+}
+
+function setPhase(phase) {
+  app.phase = phase;
+  dom.startOverlay.classList.toggle('hidden', phase !== 'start');
+  dom.roundResultOverlay.classList.toggle('hidden', phase !== 'round-result');
+  dom.summaryOverlay.classList.toggle('hidden', phase !== 'summary');
+  const inPlay = phase === 'playing';
+  dom.compassWrap.classList.toggle('hidden', !inPlay);
+  dom.playingHud.classList.toggle('hidden', !inPlay);
+  dom.minimapDock.classList.toggle('hidden', !inPlay);
+}
+
+function refreshStartStats() {
+  const n = app.allSpots.length;
+  const rounds = Math.min(DESIRED_ROUNDS, n);
+  dom.statSpotCount.textContent = `${n}`;
+  dom.statRoundCount.textContent = n > 0 ? `${rounds} 轮` : '0 轮';
+
+  const best = readBestScore();
+  dom.statBestScore.textContent = best ? `${best.score} / ${best.maxScore}` : '暂无记录';
+
+  if (n === 0) {
+    dom.poolNotice.className = 'notice-banner error';
+    dom.poolNotice.textContent = '当前题库还没有已录入的点位。请先进入「本地录题工作台」添加至少 1 个 360° 点位即可开玩！';
+    dom.poolNotice.classList.remove('hidden');
+    dom.btnStartGame.disabled = true;
+    dom.btnStartGame.textContent = '请先录入题库点位';
+  } else if (n < DESIRED_ROUNDS) {
+    dom.poolNotice.className = 'notice-banner';
+    dom.poolNotice.textContent = `当前题库共 ${n} 题，本局将自动按 ${n} 轮进行；录满 5 题后自动恢复经典 5 轮模式。`;
+    dom.poolNotice.classList.remove('hidden');
+    dom.btnStartGame.disabled = false;
+    dom.btnStartGame.textContent = `开始 ${n} 轮探索`;
+  } else {
+    dom.poolNotice.classList.add('hidden');
+    dom.btnStartGame.disabled = false;
+    dom.btnStartGame.textContent = '开始 5 轮海特洛图寻';
+  }
+}
+
+async function startGame() {
+  const picked = sampleRoundSpots(app.allSpots, DESIRED_ROUNDS);
+  if (picked.length === 0) return;
+
+  app.rounds = picked;
+  app.currentIndex = 0;
+  app.results = [];
+  await beginRound(0);
+}
+
+async function beginRound(index) {
+  app.currentIndex = index;
+  app.currentPin = null;
+  app.panoViewer.setAutoSpin(false);
+  const spot = app.rounds[index];
+
+  setPhase('playing');
+  dom.hudRound.textContent = `${index + 1} / ${app.rounds.length}`;
+  const cumScore = app.results.reduce((acc, r) => acc + r.score, 0);
+  dom.hudScore.textContent = String(cumScore);
+
+  dom.pinStatus.textContent = '请在地图上点击选点';
+  dom.btnSubmitGuess.disabled = true;
+  dom.hintBox.classList.add('hidden');
+  if (spot.hint && spot.hint.trim()) {
+    dom.btnShowHint.classList.remove('hidden');
+    dom.hintBox.textContent = `线索：${spot.hint}`;
+  } else {
+    dom.btnShowHint.classList.add('hidden');
+  }
+
+  app.playMap.clearOverlays();
+  app.playMap.setInteractive(true);
+  app.playMap.resize(false);
+  app.playMap.resetFocus();
+
+  try {
+    await app.panoViewer.loadPanorama(`./${spot.image}`, {
+      northOffsetDeg: Number(spot.northOffsetDeg) || 0,
+      minPitchDeg: Number.isFinite(spot.minPitchDeg) ? spot.minPitchDeg : -21,
+      maxPitchDeg: Number.isFinite(spot.maxPitchDeg) ? spot.maxPitchDeg : 21,
+      initialHeadingDeg: Math.random() * 360,
+    });
+  } catch (err) {
+    showToast(err.message || '全景图加载失败');
+  }
+
+  startTimer();
+}
+
+function submitCurrentRound(fromTimeout = false) {
+  if (app.phase !== 'playing') return;
+  stopTimer();
+
+  const spot = app.rounds[app.currentIndex];
+  const hasPin = Boolean(app.currentPin);
+  const timedOutWithoutPin = fromTimeout && !hasPin;
+
+  const dist = hasPin
+    ? computeNormalizedDistance(
+        app.currentPin.x,
+        app.currentPin.y,
+        spot.x,
+        spot.y,
+        app.mapMeta.width,
+        app.mapMeta.height,
+      )
+    : null;
+  const score = computeRoundScore(dist, timedOutWithoutPin);
+  const distanceText = formatDistanceMeters(dist, app.mapMeta.metersPerMapWidth || 3500);
+
+  const record = {
+    roundIndex: app.currentIndex + 1,
+    spot,
+    guess: hasPin ? { ...app.currentPin } : null,
+    truth: { x: spot.x, y: spot.y },
+    distance: dist,
+    distanceText,
+    score,
+    timedOut: timedOutWithoutPin,
+  };
+  app.results.push(record);
+
+  showRoundResult(record);
+}
+
+function showRoundResult(record) {
+  setPhase('round-result');
+  dom.resRoundBadge.textContent = `第 ${record.roundIndex} / ${app.rounds.length} 轮结算`;
+  dom.resScore.textContent = String(record.score);
+  dom.resScoreBar.style.width = '0%';
+  requestAnimationFrame(() => {
+    dom.resScoreBar.style.width = `${Math.round((record.score / MAX_ROUND_SCORE) * 100)}%`;
+  });
+
+  if (record.timedOut) {
+    dom.resDistanceText.textContent = '⏱ 倒计时结束未标点（本轮记 0 分）';
+  } else if (record.score === MAX_ROUND_SCORE) {
+    dom.resDistanceText.textContent = `🎯 完美命中！误差仅 ${record.distanceText}`;
+  } else {
+    dom.resDistanceText.textContent = `距真实拍摄点约 ${record.distanceText}`;
+  }
+
+  dom.resSpotTitle.textContent = record.spot.title;
+  dom.resSpotDistrict.textContent = record.spot.district ? `所属区域：${record.spot.district}` : '';
+  dom.resSpotHint.textContent = record.spot.hint || '';
+  dom.resSpotTags.innerHTML = '';
+  for (const t of record.spot.tags || []) {
+    const span = document.createElement('span');
+    span.className = 'tag';
+    span.textContent = t;
+    dom.resSpotTags.appendChild(span);
+  }
+
+  const isLast = app.currentIndex >= app.rounds.length - 1;
+  dom.btnNextRound.textContent = isLast ? '查看终局总成绩 (Space)' : '下一轮 (Space)';
+
+  app.resultMap.clearOverlays();
+  app.resultMap.setInteractive(false);
+  app.resultMap.setTruthPin({ x: record.truth.x, y: record.truth.y, label: record.spot.title });
+  if (record.guess) {
+    app.resultMap.setGuessPin(record.guess);
+    app.resultMap.setResultLine(record.guess, record.truth, record.distanceText);
+  }
+  requestAnimationFrame(() => {
+    app.resultMap.resize(false);
+    const pts = record.guess ? [record.guess, record.truth] : [record.truth];
+    app.resultMap.fitPoints(pts, 0.24);
+  });
+}
+
+function showFinalSummary() {
+  setPhase('summary');
+  const totalScore = app.results.reduce((acc, r) => acc + r.score, 0);
+  const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
+  const gradeInfo = computeGrade(totalScore, maxTotal);
+
+  dom.sumGrade.textContent = gradeInfo.grade;
+  dom.sumGradeLabel.textContent = gradeInfo.label;
+  dom.sumScoreLine.textContent = `总分 ${totalScore} / ${maxTotal}（共 ${app.rounds.length} 轮）`;
+
+  const prevBest = readBestScore();
+  const isNewBest = !prevBest || totalScore > prevBest.score;
+  if (isNewBest && totalScore > 0) {
+    writeBestScore(totalScore, maxTotal);
+    dom.sumBestNotice.classList.remove('hidden');
+  } else {
+    dom.sumBestNotice.classList.add('hidden');
+  }
+
+  dom.sumRoundList.innerHTML = '';
+  for (const r of app.results) {
+    const row = document.createElement('div');
+    row.className = 'round-item';
+    row.innerHTML = `
+      <div>
+        <div class="r-name">R${r.roundIndex} · ${escapeHtml(r.spot.title)}</div>
+        <div class="r-sub">${r.timedOut ? '⏱ 超时未标点' : `误差 ${escapeHtml(r.distanceText)}`}</div>
+      </div>
+      <div class="r-score">${r.score}</div>
+    `;
+    dom.sumRoundList.appendChild(row);
+  }
+
+  app.summaryMap.clearOverlays();
+  app.summaryMap.setInteractive(false);
+  app.summaryMap.setSummaryRounds(app.results);
+  requestAnimationFrame(() => {
+    app.summaryMap.resize(false);
+    const pts = [];
+    for (const r of app.results) {
+      pts.push(r.truth);
+      if (r.guess) pts.push(r.guess);
+    }
+    app.summaryMap.fitPoints(pts, 0.18);
+  });
+
+  refreshStartStats();
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function copyShareSummary() {
+  const totalScore = app.results.reduce((acc, r) => acc + r.score, 0);
+  const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
+  const gradeInfo = computeGrade(totalScore, maxTotal);
+  const text = buildShareText(app.results, totalScore, maxTotal, gradeInfo);
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('战绩已复制到剪贴板，快去群里晒分吧！');
+  } catch (_) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    showToast('战绩已复制到剪贴板！');
+  }
+}
+
+function bindUI() {
+  dom.modeRelax.addEventListener('click', () => {
+    app.timedMode = false;
+    dom.modeRelax.classList.add('active');
+    dom.modeTimed.classList.remove('active');
+  });
+  dom.modeTimed.addEventListener('click', () => {
+    app.timedMode = true;
+    dom.modeTimed.classList.add('active');
+    dom.modeRelax.classList.remove('active');
+  });
+
+  dom.btnStartGame.addEventListener('click', () => startGame());
+  dom.btnResetPano.addEventListener('click', () => app.panoViewer.resetView());
+  dom.btnShowHint.addEventListener('click', () => dom.hintBox.classList.toggle('hidden'));
+  dom.btnBackMenu.addEventListener('click', () => {
+    stopTimer();
+    setPhase('start');
+    refreshStartStats();
+  });
+
+  dom.btnFocusCity.addEventListener('click', () => app.playMap.resetFocus());
+  dom.btnPinMap.addEventListener('click', () => {
+    const pinned = dom.minimapDock.classList.toggle('pinned');
+    dom.btnPinMap.classList.toggle('active', pinned);
+    dom.btnPinMap.textContent = pinned ? '已锁定大图' : '锁定大图';
+    setTimeout(() => app.playMap.resize(true), 240);
+  });
+
+  dom.btnSubmitGuess.addEventListener('click', () => submitCurrentRound(false));
+  dom.btnNextRound.addEventListener('click', () => {
+    if (app.currentIndex >= app.rounds.length - 1) {
+      showFinalSummary();
+    } else {
+      beginRound(app.currentIndex + 1);
+    }
+  });
+  dom.btnPlayAgain.addEventListener('click', () => startGame());
+  dom.btnSummaryMenu.addEventListener('click', () => {
+    setPhase('start');
+    refreshStartStats();
+  });
+  dom.btnCopyShare.addEventListener('click', () => copyShareSummary());
+
+  // Re-sync play map canvas whenever hover transition finishes
+  dom.minimapDock.addEventListener('transitionend', () => {
+    if (app.playMap) app.playMap.resize(true);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space') return;
+    if (e.target && ['INPUT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName)) return;
+    if (app.phase === 'playing' && app.currentPin) {
+      e.preventDefault();
+      submitCurrentRound(false);
+    } else if (app.phase === 'round-result') {
+      e.preventDefault();
+      dom.btnNextRound.click();
+    }
+  });
+}
+
+async function boot() {
+  initCompass();
+  bindUI();
+
+  app.panoViewer = new PanoViewer(dom.panoCanvas, {
+    onViewChange: ({ headingDeg }) => updateCompass(headingDeg),
+  });
+
+  app.playMap = new HethereauMapCanvas(dom.playMapCanvas, {
+    interactive: true,
+    onPick: (pt) => {
+      app.currentPin = pt;
+      dom.pinStatus.textContent = `已选点 (${(pt.x * 100).toFixed(1)}%, ${(pt.y * 100).toFixed(1)}%)`;
+      dom.btnSubmitGuess.disabled = false;
+    },
+  });
+  app.resultMap = new HethereauMapCanvas(dom.resultMapCanvas, { interactive: false });
+  app.summaryMap = new HethereauMapCanvas(dom.summaryMapCanvas, { interactive: false });
+
+  try {
+    const [metaRes, spotsRes] = await Promise.all([
+      fetch('./assets/map/map_meta.json'),
+      fetch('./data/spots.json'),
+    ]);
+    if (!metaRes.ok) throw new Error('无法加载海特洛地图元数据 assets/map/map_meta.json');
+    if (!spotsRes.ok) throw new Error('无法加载题库 data/spots.json');
+
+    app.mapMeta = await metaRes.json();
+    const spotsPayload = await spotsRes.json();
+    app.allSpots = Array.isArray(spotsPayload.spots) ? spotsPayload.spots : [];
+
+    const mapUrl = `./${app.mapMeta.image}`;
+    await Promise.all([
+      app.playMap.loadMap(mapUrl, app.mapMeta),
+      app.resultMap.loadMap(mapUrl, app.mapMeta),
+      app.summaryMap.loadMap(mapUrl, app.mapMeta),
+    ]);
+
+    // Preload first panorama subtly behind the start modal for ambience
+    if (app.allSpots.length > 0) {
+      app.panoViewer.setAutoSpin(true);
+      app.panoViewer.loadPanorama(`./${app.allSpots[0].image}`, {
+        northOffsetDeg: Number(app.allSpots[0].northOffsetDeg) || 0,
+        minPitchDeg: app.allSpots[0].minPitchDeg,
+        maxPitchDeg: app.allSpots[0].maxPitchDeg,
+      }).catch(() => {});
+    }
+
+    refreshStartStats();
+  } catch (err) {
+    dom.poolNotice.className = 'notice-banner error';
+    dom.poolNotice.textContent = `初始化失败：${err.message}`;
+    dom.poolNotice.classList.remove('hidden');
+    dom.btnStartGame.textContent = '加载失败';
+  }
+}
+
+boot();
