@@ -221,6 +221,25 @@
         "黄昏夜景",
         "整人"
       ]
+    },
+    {
+      "id": "spot_cape_plaza_01",
+      "title": "海角广场星光穹顶夜景",
+      "district": "海特洛主城区 · 海角广场",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_193959.webp",
+      "x": 0.5513,
+      "y": 0.4485,
+      "northOffsetDeg": 30.7,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "海角广场海滨夜景，南侧是标志性的巨型紫色星光穹顶，北侧是对称流光拱门与蓝光高楼，东侧可见乐园岛过山车与飞艇",
+      "difficulty": "easy",
+      "tags": [
+        "海角广场",
+        "紫色穹顶",
+        "夜景"
+      ]
     }
   ]
 }
