@@ -3,7 +3,7 @@
   "mode": "ring",
   "width": 4096,
   "height": 2048,
-  "fileSizeKB": 329.3,
+  "fileSizeKB": 386.6,
   "sourceCount": 11,
   "cropBox": [
     4,
@@ -11,13 +11,12 @@
     1898,
     1066
   ],
-  "estimatedHFOVDeg": 85.7,
-  "estimatedVFOVDeg": 55.0,
+  "estimatedHFOVDeg": 81.7,
+  "estimatedVFOVDeg": 51.7,
   "horizontalCoverage": 100.0,
-  "validTopPx": 727,
-  "validBottomPx": 1321,
-  "maxPitchDeg": 26.1,
-  "minPitchDeg": -26.1,
-  "weakPairs": [],
-  "sourceVideo": "2026-12-27 19-39-59.mp4"
+  "validTopPx": 773,
+  "validBottomPx": 1264,
+  "maxPitchDeg": 22.1,
+  "minPitchDeg": -21.1,
+  "weakPairs": []
 }

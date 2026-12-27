@@ -3,7 +3,7 @@
   "mode": "ring",
   "width": 4096,
   "height": 2048,
-  "fileSizeKB": 434.2,
+  "fileSizeKB": 487.6,
   "sourceCount": 10,
   "cropBox": [
     4,
@@ -11,12 +11,12 @@
     1898,
     1066
   ],
-  "estimatedHFOVDeg": 85.7,
-  "estimatedVFOVDeg": 55.0,
+  "estimatedHFOVDeg": 82.2,
+  "estimatedVFOVDeg": 52.1,
   "horizontalCoverage": 100.0,
-  "validTopPx": 727,
-  "validBottomPx": 1321,
-  "maxPitchDeg": 26.1,
-  "minPitchDeg": -26.1,
+  "validTopPx": 804,
+  "validBottomPx": 1223,
+  "maxPitchDeg": 19.3,
+  "minPitchDeg": -17.5,
   "weakPairs": []
 }

@@ -191,7 +191,7 @@ export class PanoViewer {
 
   _maxLockedFov() {
     const band = Math.max(16, this.state.maxPitchDeg - this.state.minPitchDeg);
-    return Math.min(82, Math.max(42, band * 1.05));
+    return Math.min(72, Math.max(22, band * 0.96));
   }
 
   _clampPitch() {
@@ -199,10 +199,14 @@ export class PanoViewer {
       const maxFov = this._maxLockedFov();
       if (this.state.fov > maxFov) this.state.fov = maxFov;
       const half = this.state.fov * 0.5;
-      const margin = half * 0.68;
-      const maxAllowed = Math.max(0, this.state.maxPitchDeg - margin);
-      const minAllowed = Math.min(0, this.state.minPitchDeg + margin);
-      this.state.pitch = Math.max(minAllowed, Math.min(maxAllowed, this.state.pitch));
+      const mid = (this.state.minPitchDeg + this.state.maxPitchDeg) * 0.5;
+      const maxAllowed = this.state.maxPitchDeg - half;
+      const minAllowed = this.state.minPitchDeg + half;
+      if (minAllowed >= maxAllowed) {
+        this.state.pitch = mid;
+      } else {
+        this.state.pitch = Math.max(minAllowed, Math.min(maxAllowed, this.state.pitch));
+      }
     } else {
       this.state.pitch = Math.max(-85, Math.min(85, this.state.pitch));
     }
@@ -249,9 +253,9 @@ export class PanoViewer {
     this.state.minPitchDeg = Number.isFinite(opts.minPitchDeg) ? opts.minPitchDeg : -22;
     this.state.maxPitchDeg = Number.isFinite(opts.maxPitchDeg) ? opts.maxPitchDeg : 22;
 
-    const band = Math.max(20, this.state.maxPitchDeg - this.state.minPitchDeg);
-    this.state.fov = Math.max(40, Math.min(68, band * 0.92));
-    this.state.pitch = 0;
+    const band = Math.max(16, this.state.maxPitchDeg - this.state.minPitchDeg);
+    this.state.fov = Math.max(26, Math.min(58, band * 0.86));
+    this.state.pitch = (this.state.minPitchDeg + this.state.maxPitchDeg) * 0.5;
     this.state.vx = 0;
     this.state.vy = 0;
 
@@ -306,11 +310,11 @@ export class PanoViewer {
 
   resetView() {
     this.state.yaw = this.state.northOffsetDeg;
-    this.state.pitch = 0;
+    this.state.pitch = (this.state.minPitchDeg + this.state.maxPitchDeg) * 0.5;
     this.state.vx = 0;
     this.state.vy = 0;
-    const band = Math.max(20, this.state.maxPitchDeg - this.state.minPitchDeg);
-    this.state.fov = Math.max(40, Math.min(68, band * 0.92));
+    const band = Math.max(16, this.state.maxPitchDeg - this.state.minPitchDeg);
+    this.state.fov = Math.max(26, Math.min(58, band * 0.86));
     this._clampPitch();
   }
 

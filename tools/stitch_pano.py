@@ -187,6 +187,63 @@ def project_image_to_equirect_patch(
     )
 
 
+def fill_unmapped_zenith_nadir(pano_360: np.ndarray, mask_360: np.ndarray) -> np.ndarray:
+    """用每列实拍边界的柔化延展颜色填补上下未拍区域与波浪缺口，彻底消除纯黑边。"""
+    H_eq, W_eq = mask_360.shape
+    valid = mask_360 > 0
+    col_any = valid.any(axis=0)
+    if not col_any.any():
+        return pano_360.copy()
+
+    top_y = valid.argmax(axis=0)
+    bot_y = H_eq - 1 - valid[::-1, :].argmax(axis=0)
+    if not col_any.all():
+        xs_all = np.arange(W_eq)
+        good_x = xs_all[col_any]
+        top_y = np.interp(xs_all, good_x, top_y[col_any]).astype(np.int32)
+        bot_y = np.interp(xs_all, good_x, bot_y[col_any]).astype(np.int32)
+
+    xs = np.arange(W_eq)
+    offsets = np.arange(4, 16, dtype=np.int32)
+    top_ys = np.clip(top_y[None, :] + offsets[:, None], 0, H_eq - 1)
+    bot_ys = np.clip(bot_y[None, :] - offsets[:, None], 0, H_eq - 1)
+    top_edge = pano_360[top_ys, xs[None, :]].mean(axis=0).astype(np.float32)
+    bot_edge = pano_360[bot_ys, xs[None, :]].mean(axis=0).astype(np.float32)
+
+    pad = 96
+    top_pad = np.concatenate([top_edge[-pad:], top_edge, top_edge[:pad]], axis=0)[None, :, :]
+    bot_pad = np.concatenate([bot_edge[-pad:], bot_edge, bot_edge[:pad]], axis=0)[None, :, :]
+    top_col = cv2.GaussianBlur(top_pad, (0, 0), 32)[0, pad : pad + W_eq]
+    bot_col = cv2.GaussianBlur(bot_pad, (0, 0), 32)[0, pad : pad + W_eq]
+
+    ys = np.arange(H_eq, dtype=np.float32)[:, None]
+    mid_y = (top_y.astype(np.float32) + bot_y.astype(np.float32)) * 0.5
+    is_top = ys < mid_y[None, :]
+    invalid = ~valid
+
+    pano_filled = pano_360.copy()
+    top_denom = np.maximum(top_y.astype(np.float32), 1.0)[None, :]
+    top_t = np.clip(ys / top_denom, 0.0, 1.0)
+    top_fade = 0.42 + 0.58 * (top_t ** 1.35)
+    top_img = np.clip(top_col[None, :, :] * top_fade[:, :, None], 0, 255).astype(np.uint8)
+
+    bot_denom = np.maximum((H_eq - 1) - bot_y.astype(np.float32), 1.0)[None, :]
+    bot_t = np.clip(((H_eq - 1) - ys) / bot_denom, 0.0, 1.0)
+    bot_fade = 0.30 + 0.70 * (bot_t ** 1.35)
+    bot_img = np.clip(bot_col[None, :, :] * bot_fade[:, :, None], 0, 255).astype(np.uint8)
+
+    top_mask = invalid & is_top
+    bot_mask = invalid & (~is_top)
+    pano_filled[top_mask] = top_img[top_mask]
+    pano_filled[bot_mask] = bot_img[bot_mask]
+
+    near_valid = (cv2.dilate(valid.astype(np.uint8) * 255, np.ones((15, 15), np.uint8), iterations=1) > 0) & invalid
+    if near_valid.any():
+        blur_filled = cv2.GaussianBlur(pano_filled, (0, 0), 9)
+        pano_filled[near_valid] = blur_filled[near_valid]
+    return pano_filled
+
+
 def stitch_cylindrical_ring(
     files: list[Path],
     cropped: list[np.ndarray],
@@ -324,23 +381,46 @@ def stitch_cylindrical_ring(
     strip = np.roll(strip, roll_px, axis=1)
     strip_m = np.roll(strip_m, roll_px, axis=1)
 
-    # Place cylindrical strip onto exact 2:1 equirectangular canvas
+    # Exact cylindrical -> 2:1 equirectangular remap using closed-ring focal length f_eff = W_cyl / (2*pi)
     H_eq = eq_width // 2
-    vfov_rad = 2.0 * math.atan(ch / (2.0 * f_init))
-    band_h = max(32, int(round(H_eq * (vfov_rad / math.pi))))
-    strip_rs = cv2.resize(strip, (eq_width, band_h), interpolation=cv2.INTER_AREA)
-    mask_rs = cv2.resize(strip_m, (eq_width, band_h), interpolation=cv2.INTER_NEAREST)
-    pano_360 = np.zeros((H_eq, eq_width, 3), dtype=np.uint8)
-    mask_360 = np.zeros((H_eq, eq_width), dtype=np.uint8)
-    y0 = (H_eq - band_h) // 2
-    pano_360[y0 : y0 + band_h, :] = strip_rs
-    mask_360[y0 : y0 + band_h, :] = mask_rs
+    f_eff = max(float(W_cyl) / (2.0 * math.pi), 200.0)
+    y_horizon = (float(np.mean(cum_y[:use_count])) - float(min_y) + 2.0) + (cy_h / 2.0)
 
-    valid_top_px = y0 + 16
-    valid_bot_px = y0 + band_h - 16
+    pad_w = 2
+    strip_wrap = np.concatenate([strip[:, -pad_w:], strip, strip[:, :pad_w]], axis=1)
+    mask_wrap = np.concatenate([strip_m[:, -pad_w:], strip_m, strip_m[:, :pad_w]], axis=1)
+
+    x_eq = (np.arange(eq_width, dtype=np.float32) + 0.5) * (float(W_cyl) / float(eq_width)) + float(pad_w) - 0.5
+    lat = (0.5 - (np.arange(H_eq, dtype=np.float32) + 0.5) / float(H_eq)) * math.pi
+    tan_lat = np.tan(np.clip(lat, -1.48, 1.48))
+    y_cyl = y_horizon - f_eff * tan_lat
+    y_cyl = np.where((y_cyl >= 0.0) & (y_cyl <= float(H_ext - 1)), y_cyl, -10.0).astype(np.float32)
+
+    map_x = np.broadcast_to(x_eq[None, :], (H_eq, eq_width)).copy()
+    map_y = np.broadcast_to(y_cyl[:, None], (H_eq, eq_width)).copy()
+    pano_360 = cv2.remap(strip_wrap, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
+    mask_360 = cv2.remap(mask_wrap, map_x, map_y, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+    # Compute exact inner non-black pitch band (excluding wavy vertical drift margins)
+    row_cov = (mask_360 > 0).mean(axis=1)
+    full_rows = np.where(row_cov >= 0.998)[0]
+    any_rows = np.where(row_cov > 0.01)[0]
+    if len(full_rows) > 20:
+        valid_top_px = int(full_rows[0]) + 4
+        valid_bot_px = int(full_rows[-1]) - 4
+    elif len(any_rows) > 20:
+        valid_top_px = int(any_rows[0]) + 16
+        valid_bot_px = int(any_rows[-1]) - 16
+    else:
+        valid_top_px = int(H_eq * 0.35)
+        valid_bot_px = int(H_eq * 0.65)
+
     max_pitch_deg = 90.0 - (valid_top_px / float(H_eq)) * 180.0
     min_pitch_deg = 90.0 - (valid_bot_px / float(H_eq)) * 180.0
-    imwrite_unicode(output_path, pano_360, quality=quality)
+    vfov_rad = 2.0 * math.atan(ch / (2.0 * f_eff))
+
+    pano_filled = fill_unmapped_zenith_nadir(pano_360, mask_360)
+    imwrite_unicode(output_path, pano_filled, quality=quality)
 
     if save_debug:
         debug_path = output_path.with_name(output_path.stem + "_preview.jpg")
@@ -356,9 +436,9 @@ def stitch_cylindrical_ring(
         "fileSizeKB": round(output_path.stat().st_size / 1024.0, 1),
         "sourceCount": len(files),
         "cropBox": list(crop_box),
-        "estimatedHFOVDeg": round(math.degrees(2.0 * math.atan(cw / (2.0 * f_init))), 1),
+        "estimatedHFOVDeg": round(math.degrees(2.0 * math.atan(cw / (2.0 * f_eff))), 1),
         "estimatedVFOVDeg": round(math.degrees(vfov_rad), 1),
-        "horizontalCoverage": round(float(((mask_rs > 0).any(axis=0)).mean()) * 100.0, 2),
+        "horizontalCoverage": round(float(((mask_360 > 0).any(axis=0)).mean()) * 100.0, 2),
         "validTopPx": valid_top_px,
         "validBottomPx": valid_bot_px,
         "maxPitchDeg": round(max_pitch_deg, 1),
@@ -569,12 +649,12 @@ def stitch_360(
 
     print(f"      共生成 {len(warped_imgs)} 个投影图块（含 360° 跨缝镜像块），执行曝光补偿 + 图割找缝 + 多频段融合...")
 
-    # Exposure compensation (block gain works great for sunset glare vs shadow!)
-    compensator = cv2.detail.ExposureCompensator_createDefault(cv2.detail.ExposureCompensator_GAIN_BLOCKS)
+    # Exposure compensation (global gain is fast O(N^3) vs GAIN_BLOCKS which can hang for minutes on 14+ large patches)
+    compensator = cv2.detail.ExposureCompensator_createDefault(cv2.detail.ExposureCompensator_GAIN)
     compensator.feed(corners, warped_imgs, warped_masks)
 
-    # Seam finding on downscaled masks/images for speed (MultiBandBlender still runs at full eq_width)
-    seam_scale = 0.18
+    # Seam finding on downscaled masks/images (DpSeamFinder is 100x faster than GraphCut and never hangs on high-overlap frames)
+    seam_scale = 0.25
     s_corners = [(int(round(x * seam_scale)), int(round(y * seam_scale))) for (x, y) in corners]
     s_imgs = [
         cv2.resize(im, (max(4, int(round(im.shape[1] * seam_scale))), max(4, int(round(im.shape[0] * seam_scale)))), interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -584,7 +664,7 @@ def stitch_360(
         cv2.resize(m, (s_im.shape[1], s_im.shape[0]), interpolation=cv2.INTER_NEAREST)
         for m, s_im in zip(warped_masks, s_imgs)
     ]
-    seam_finder = cv2.detail_GraphCutSeamFinder("COST_COLOR")
+    seam_finder = cv2.detail_DpSeamFinder("COLOR")
     seam_masks_small = seam_finder.find(s_imgs, s_corners, s_masks)
 
     # Multi-band blending across full extended canvas
@@ -630,26 +710,8 @@ def stitch_360(
     max_pitch_deg = 90.0 - (valid_top_px / float(H_eq)) * 180.0
     min_pitch_deg = 90.0 - (valid_bot_px / float(H_eq)) * 180.0
 
-    # Fill uncaptured zenith/nadir with soft blurred edge extension (nicer than harsh black if unlocked)
-    pano_filled = pano_360.copy()
-    if valid_top_px > 0:
-        top_strip = pano_360[valid_top_px : min(valid_top_px + 24, H_eq), :]
-        top_color = cv2.GaussianBlur(top_strip, (0, 0), 25)
-        for y in range(0, valid_top_px):
-            fade = (y / float(max(valid_top_px, 1))) ** 1.6
-            row_col = top_color[0] * (0.35 + 0.65 * fade)
-            # Only fill invalid pixels
-            invalid = mask_360[y] == 0
-            pano_filled[y, invalid] = np.clip(row_col[invalid], 0, 255).astype(np.uint8)
-    if valid_bot_px < H_eq - 1:
-        bot_strip = pano_360[max(valid_bot_px - 24, 0) : valid_bot_px, :]
-        bot_color = cv2.GaussianBlur(bot_strip, (0, 0), 25)
-        span = max(H_eq - 1 - valid_bot_px, 1)
-        for y in range(valid_bot_px, H_eq):
-            fade = (1.0 - (y - valid_bot_px) / float(span)) ** 1.6
-            row_col = bot_color[-1] * (0.25 + 0.75 * fade)
-            invalid = mask_360[y] == 0
-            pano_filled[y, invalid] = np.clip(row_col[invalid], 0, 255).astype(np.uint8)
+    # Fill uncaptured zenith/nadir and any wavy margins with soft blurred edge extension
+    pano_filled = fill_unmapped_zenith_nadir(pano_360, mask_360)
 
     # Check seam continuity between column 0 and column W-1 inside valid band
     seam_diff = float(
