@@ -49,6 +49,25 @@
       "hint": "留意铁道旁紫藤花墙、绣球花台阶与远处红白高楼",
       "difficulty": "normal",
       "tags": []
+    },
+    {
+      "id": "spot_tiexin9_01",
+      "title": "铁心9号路南侧运河大桥",
+      "district": "海特洛主城区 · 铁心9号路",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_191147.webp",
+      "x": 0.5164,
+      "y": 0.2291,
+      "northOffsetDeg": 13.2,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "留意运河两岸的 SUPERCAR APEX、特大章鱼烧、蓝色 oetic. 与绿色 COFFEE 招牌，正北直对雪山",
+      "difficulty": "easy",
+      "tags": [
+        "运河大桥",
+        "商业街",
+        "招牌"
+      ]
     }
   ]
 }
