@@ -163,6 +163,25 @@
         "沙滩礁石",
         "跨海大桥"
       ]
+    },
+    {
+      "id": "spot_sw_island_03",
+      "title": "西南离岛热带木质圆廊",
+      "district": "海特洛外海 · 西南离岛",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_192933.webp",
+      "x": 0.1236,
+      "y": 0.8596,
+      "northOffsetDeg": 11.1,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "圆形木质观景回廊，室内玻璃中庭垂挂青绿色纱幔，廊柱旁挂着彩色三角旗，棕榈林与红顶凉亭外隐约可见夕阳山海",
+      "difficulty": "hard",
+      "tags": [
+        "离岛",
+        "木质圆廊",
+        "彩旗"
+      ]
     }
   ]
 }
