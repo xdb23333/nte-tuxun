@@ -278,6 +278,25 @@
         "高架铁道",
         "整人"
       ]
+    },
+    {
+      "id": "spot_baiweishu_01",
+      "title": "白尾树盘山公路樱花蓝花海山坡",
+      "district": "海特洛主城区 · 白尾树盘山公路",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_200404.webp",
+      "x": 0.5456,
+      "y": 0.1589,
+      "northOffsetDeg": 14.9,
+      "minPitchDeg": -22.2,
+      "maxPitchDeg": 20.7,
+      "hint": "满山坡淡蓝色小花海与山顶巨型樱花树，四周被斜坡护墙与铁道环绕，南眺红白高塔与海特洛城区天际线，北望雪山",
+      "difficulty": "easy",
+      "tags": [
+        "樱花树",
+        "蓝花海",
+        "观景山坡"
+      ]
     }
   ]
 }

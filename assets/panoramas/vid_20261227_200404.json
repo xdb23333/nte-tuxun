@@ -1,0 +1,22 @@
+{
+  "image": "vid_20261227_200404.webp",
+  "mode": "ring",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 764.1,
+  "sourceCount": 14,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedHFOVDeg": 82.9,
+  "estimatedVFOVDeg": 52.7,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 789,
+  "validBottomPx": 1277,
+  "maxPitchDeg": 20.7,
+  "minPitchDeg": -22.2,
+  "weakPairs": []
+}
