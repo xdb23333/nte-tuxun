@@ -201,6 +201,26 @@
         "神树",
         "黄昏夜景"
       ]
+    },
+    {
+      "id": "spot_croc_clock_01",
+      "title": "鳄鱼钟大道楼顶巨型金像脚下",
+      "district": "海特洛主城区 · 鳄鱼钟大道",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_193647.webp",
+      "x": 0.5759,
+      "y": 0.3879,
+      "northOffsetDeg": 11.6,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "站在楼顶巨型金色雕像双脚之间俯瞰黄昏夜景，东北方清晰可见愿木坡发光蓝树，东南方是乐园岛热气球与飞艇",
+      "difficulty": "hard",
+      "tags": [
+        "楼顶",
+        "金像脚下",
+        "黄昏夜景",
+        "整人"
+      ]
     }
   ]
 }
