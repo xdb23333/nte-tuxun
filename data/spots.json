@@ -68,6 +68,25 @@
         "商业街",
         "招牌"
       ]
+    },
+    {
+      "id": "spot_highway_north_01",
+      "title": "索雷伊路西侧樱花下沉广场",
+      "district": "海特洛主城区 · 索雷伊路西侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_191555.webp",
+      "x": 0.5274,
+      "y": 0.2547,
+      "northOffsetDeg": 14.5,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "四面高楼夹缝里的下沉广场，留意樱花树花坛、LANDRIC 橙色箭头屏与正北楼梯顶露出的蓝白招牌",
+      "difficulty": "hard",
+      "tags": [
+        "下沉广场",
+        "樱花树",
+        "硬核"
+      ]
     }
   ]
 }
