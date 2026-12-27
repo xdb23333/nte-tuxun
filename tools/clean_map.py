@@ -174,8 +174,55 @@ def clean_hethereau_map(
             255,
         ).astype(np.uint8)
 
-    # 3. Remove western dusk-zone roads (雕羽岭盘山公路 + 洋葱头路) cleanly with deep sea color
+    # 3. Clean vertical HUD edge clips & staircase seam left of 异象管理局 (x ~ 2180..2365, y ~ 1880..2800)
+    # 3a) Restore the one white HUD arc touching the island's southwest coastline (~2295, 2536) from base_bgr
+    arc_x1, arc_y1, arc_x2, arc_y2 = 2255 + dx, 2515 + dy, 2345 + dx, 2575 + dy
+    M_arc = M.copy()
+    M_arc[0, 2] -= arc_x1
+    M_arc[1, 2] -= arc_y1
+    b_arc = cv2.warpAffine(base_bgr, M_arc, (arc_x2 - arc_x1, arc_y2 - arc_y1), flags=cv2.INTER_AREA).astype(np.float32)
+    # Match dark tone of island coastline (shift base dark sea ~12 down toward ~1 while preserving coastline edge)
+    b_arc = np.clip(b_arc - 10.0, 1.0, 255.0)
+    m_arc = cleaned[arc_y1:arc_y2, arc_x1:arc_x2].astype(np.float32)
+    # Mask specifically the bright HUD arc pixels (brightness > 26 inside that box) dilated slightly
+    arc_bright = (m_arc.max(axis=2) > 26.0).astype(np.uint8) * 255
+    arc_bright = cv2.dilate(arc_bright, np.ones((9, 9), np.uint8), iterations=1)
+    arc_alpha = cv2.GaussianBlur(arc_bright.astype(np.float32) / 255.0, (9, 9), 2.5)
+    cleaned[arc_y1:arc_y2, arc_x1:arc_x2] = np.clip(
+        b_arc * arc_alpha[:, :, None] + m_arc * (1.0 - arc_alpha[:, :, None]), 0, 255
+    ).astype(np.uint8)
+
+    # 3b) Remove the remaining 4 white HUD arcs in empty sea left of 异象管理局
     sea_bgr = np.median(cleaned[2200 + dy : 2600 + dy, 450 + dx : 750 + dx].reshape(-1, 3), axis=0)
+    hud_sea_mask = np.zeros((h, w), dtype=np.uint8)
+    for rx1, ry1, rx2, ry2 in [
+        (2240, 1915, 2350, 2080),  # top 2 white HUD arcs above 异象管理局
+        (2240, 2605, 2375, 2780),  # bottom 2 white HUD arcs below 异象管理局
+    ]:
+        cv2.rectangle(hud_sea_mask, (rx1 + dx, ry1 + dy), (rx2 + dx, ry2 + dy), 255, -1)
+    hud_sea_alpha = cv2.GaussianBlur(hud_sea_mask.astype(np.float32) / 255.0, (17, 17), 4.0)
+    sea_layer = np.empty_like(cleaned, dtype=np.float32)
+    sea_layer[:, :] = sea_bgr
+    cleaned = np.clip(
+        sea_layer * hud_sea_alpha[:, :, None] + cleaned.astype(np.float32) * (1.0 - hud_sea_alpha[:, :, None]),
+        0,
+        255,
+    ).astype(np.uint8)
+
+    # 3c) Smoothly harmonize any faint dark-gray sea-floor tile seams (BGR <= 15) across southern ocean
+    seam_y1 = 1850 + dy
+    seam_roi = cleaned[seam_y1:h, :].astype(np.float32)
+    seam_max = seam_roi.max(axis=2)
+    fog_w = np.clip((16.0 - seam_max) / 5.0, 0.0, 1.0)
+    fog_w = cv2.GaussianBlur(fog_w, (9, 9), 2.0)
+    bh_s = seam_roi.shape[0]
+    wy_top = np.clip(np.arange(bh_s, dtype=np.float32) / 40.0, 0.0, 1.0)
+    fog_w *= wy_top[:, None]
+    cleaned[seam_y1:h, :] = np.clip(
+        sea_bgr[None, None, :] * fog_w[:, :, None] + seam_roi * (1.0 - fog_w[:, :, None]), 0, 255
+    ).astype(np.uint8)
+
+    # 4. Remove western dusk-zone roads (雕羽岭盘山公路 + 洋葱头路) cleanly with deep sea color
     dusk_poly = np.array(
         [
             [0, 0],

@@ -3,13 +3,13 @@
   "image": "assets/map/hethereau_map.webp",
   "width": 4600,
   "height": 3674,
-  "fileSizeKB": 318.4,
+  "fileSizeKB": 307.6,
   "metersPerMapWidth": 3500.0,
   "defaultFocusBox": {
-    "x1": 0.2015,
-    "y1": 0.0821,
-    "x2": 0.7467,
-    "y2": 0.7202
+    "x1": 0.2028,
+    "y1": 0.0819,
+    "x2": 0.7461,
+    "y2": 0.7142
   },
   "alignedFrames": 172,
   "recoveredIslandFrames": 15
