@@ -1,0 +1,21 @@
+{
+  "image": "test_overpass.webp",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 449.6,
+  "sourceCount": 7,
+  "cropBox": [
+    54,
+    50,
+    1948,
+    1038
+  ],
+  "estimatedHFOVDeg": 86.0,
+  "estimatedVFOVDeg": 51.8,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 798,
+  "validBottomPx": 1272,
+  "maxPitchDeg": 19.9,
+  "minPitchDeg": -21.8,
+  "wrapSeamMeanDiff": 5.12
+}
