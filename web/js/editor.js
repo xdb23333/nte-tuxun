@@ -34,6 +34,10 @@ const dom = {
   compassDeg: document.getElementById('editorCompassDeg'),
   btnSetNorth: document.getElementById('btnSetNorth'),
   btnToggleLock: document.getElementById('btnToggleLock'),
+  editorMapHint: document.getElementById('editorMapHint'),
+  btnStartPickCoord: document.getElementById('btnStartPickCoord'),
+  btnConfirmPickCoord: document.getElementById('btnConfirmPickCoord'),
+  btnCancelPickCoord: document.getElementById('btnCancelPickCoord'),
   btnEditorFocusCity: document.getElementById('btnEditorFocusCity'),
   fPanoSelect: document.getElementById('fPanoSelect'),
   fImage: document.getElementById('fImage'),
@@ -58,6 +62,8 @@ const state = {
   spots: [],
   selectedIndex: -1,
   lockPitch: true,
+  pickingCoord: false,
+  pendingCoord: null,
   panoViewer: null,
   mapCanvas: null,
   compassEls: [],
@@ -117,10 +123,57 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function updatePickCoordUI() {
+  const hasSelection = state.selectedIndex >= 0 && state.selectedIndex < state.spots.length;
+  dom.btnStartPickCoord.disabled = !hasSelection;
+  dom.btnStartPickCoord.classList.toggle('hidden', state.pickingCoord);
+  dom.btnConfirmPickCoord.classList.toggle('hidden', !state.pickingCoord);
+  dom.btnCancelPickCoord.classList.toggle('hidden', !state.pickingCoord);
+  dom.btnConfirmPickCoord.disabled = !state.pendingCoord;
+
+  if (!hasSelection) {
+    dom.editorMapHint.textContent = '② 海特洛大地图（请先在左侧选择或新建点位）';
+  } else if (!state.pickingCoord) {
+    dom.editorMapHint.textContent = '② 海特洛大地图（答案已锁定，仅可滚轮缩放 / 拖拽查看）';
+  } else if (state.pendingCoord) {
+    dom.editorMapHint.textContent = `待确认新答案 (${state.pendingCoord.x.toFixed(4)}, ${state.pendingCoord.y.toFixed(4)}) — 点击「✓ 确认改为此处」生效`;
+  } else {
+    dom.editorMapHint.textContent = '② 选点模式：请在地图上点击新的答案位置（不会立即覆盖原答案）';
+  }
+}
+
+function exitPickCoordMode() {
+  state.pickingCoord = false;
+  state.pendingCoord = null;
+  updatePickCoordUI();
+  syncMapPins();
+}
+
+function enterPickCoordMode() {
+  if (state.selectedIndex < 0 || state.selectedIndex >= state.spots.length) return;
+  state.pickingCoord = true;
+  state.pendingCoord = null;
+  updatePickCoordUI();
+  syncMapPins();
+  showToast('已进入选点模式：点击地图预览新位置，再点「✓ 确认改为此处」生效');
+}
+
+function confirmPendingCoord() {
+  if (!state.pendingCoord || state.selectedIndex < 0) return;
+  const pt = state.pendingCoord;
+  dom.fX.value = pt.x.toFixed(4);
+  dom.fY.value = pt.y.toFixed(4);
+  state.pickingCoord = false;
+  state.pendingCoord = null;
+  syncFormToCurrentSpot();
+  updatePickCoordUI();
+  showToast(`已确认修改答案坐标为 (${pt.x.toFixed(4)}, ${pt.y.toFixed(4)})，别忘了点「保存到本地题库」`);
+}
+
 function syncMapPins() {
   if (!state.mapCanvas) return;
   const hasSelection = state.selectedIndex >= 0 && state.selectedIndex < state.spots.length;
-  state.mapCanvas.setInteractive(hasSelection);
+  state.mapCanvas.setInteractive(hasSelection && state.pickingCoord);
   const ghosts = state.spots.map((s, idx) => ({
     id: s.id,
     title: s.title,
@@ -130,10 +183,30 @@ function syncMapPins() {
   }));
   state.mapCanvas.setGhostPins(ghosts);
   const cur = hasSelection ? state.spots[state.selectedIndex] : null;
-  if (cur && Number.isFinite(cur.x) && Number.isFinite(cur.y)) {
-    state.mapCanvas.setGuessPin({ x: cur.x, y: cur.y });
+  const hasCurCoord = cur && Number.isFinite(cur.x) && Number.isFinite(cur.y);
+  if (hasCurCoord) {
+    state.mapCanvas.setTruthPin({
+      x: cur.x,
+      y: cur.y,
+      label: state.pendingCoord ? '原答案' : '当前答案',
+    });
+  } else {
+    state.mapCanvas.setTruthPin(null);
+  }
+  if (state.pickingCoord && state.pendingCoord) {
+    state.mapCanvas.setGuessPin({
+      x: state.pendingCoord.x,
+      y: state.pendingCoord.y,
+      label: '待确认新位置',
+    });
+    if (hasCurCoord) {
+      state.mapCanvas.setResultLine(state.pendingCoord, { x: cur.x, y: cur.y }, '待确认');
+    } else {
+      state.mapCanvas.setResultLine(null, null);
+    }
   } else {
     state.mapCanvas.setGuessPin(null);
+    state.mapCanvas.setResultLine(null, null);
   }
 }
 
@@ -153,6 +226,9 @@ function clearForm() {
   renderPanoSelect('');
   dom.btnSetNorth.disabled = true;
   dom.btnDeleteSpot.disabled = true;
+  state.pickingCoord = false;
+  state.pendingCoord = null;
+  updatePickCoordUI();
 }
 
 function renderPanoSelect(selectedImage = '') {
@@ -222,8 +298,11 @@ function syncFormToCurrentSpot() {
 async function selectSpot(index, focusMap = true) {
   if (index < 0 || index >= state.spots.length) return;
   state.selectedIndex = index;
+  state.pickingCoord = false;
+  state.pendingCoord = null;
   const spot = state.spots[index];
   fillForm(spot);
+  updatePickCoordUI();
   renderSpotList();
 
   if (spot.image) {
@@ -269,7 +348,8 @@ function createNewSpot() {
   };
   state.spots.push(spot);
   selectSpot(state.spots.length - 1, false);
-  showToast('已新建草稿点位：请先设正北、点地图标点，然后点击保存');
+  enterPickCoordMode();
+  showToast('已新建草稿点位：请在地图上选点并点击「✓ 确认改为此处」');
 }
 
 function deleteCurrentSpot() {
@@ -340,6 +420,12 @@ function bindEvents() {
   dom.btnSaveForm.addEventListener('click', saveToLocalServer);
   dom.btnExportJson.addEventListener('click', exportJsonFile);
   dom.btnEditorFocusCity.addEventListener('click', () => state.mapCanvas.resetFocus());
+  dom.btnStartPickCoord.addEventListener('click', enterPickCoordMode);
+  dom.btnConfirmPickCoord.addEventListener('click', confirmPendingCoord);
+  dom.btnCancelPickCoord.addEventListener('click', () => {
+    exitPickCoordMode();
+    showToast('已取消调整，保留原答案坐标');
+  });
 
   dom.btnSetNorth.addEventListener('click', () => {
     if (!state.panoViewer || state.selectedIndex < 0) return;
@@ -411,11 +497,10 @@ async function boot() {
     state.mapCanvas = new HethereauMapCanvas(dom.mapCanvas, {
       interactive: false,
       onPick: (pt) => {
-        if (state.selectedIndex < 0) return;
-        dom.fX.value = pt.x.toFixed(4);
-        dom.fY.value = pt.y.toFixed(4);
-        syncFormToCurrentSpot();
-        showToast(`已拾取坐标 (${pt.x.toFixed(4)}, ${pt.y.toFixed(4)})`);
+        if (state.selectedIndex < 0 || !state.pickingCoord) return;
+        state.pendingCoord = { x: pt.x, y: pt.y };
+        updatePickCoordUI();
+        syncMapPins();
       },
     });
 
@@ -465,6 +550,7 @@ async function boot() {
     await selectSpot(0, true);
   } else {
     clearForm();
+    updatePickCoordUI();
   }
 }
 

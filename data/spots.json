@@ -240,6 +240,25 @@
         "紫色穹顶",
         "夜景"
       ]
+    },
+    {
+      "id": "spot_cape_plaza_02",
+      "title": "海角广场地下商业长廊",
+      "district": "海特洛主城区 · 海角广场",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_195154.webp",
+      "x": 0.5489,
+      "y": 0.4366,
+      "northOffsetDeg": 29.6,
+      "minPitchDeg": -26.5,
+      "maxPitchDeg": 26.0,
+      "hint": "全封闭室内商业长廊（面包牧场 / REGALIA / 叛逆披萨 / 电游室），唯一的室外线索藏在走廊尽头门洞外露出的流光拱门与 FALCON 招牌",
+      "difficulty": "hard",
+      "tags": [
+        "地下商业街",
+        "室内",
+        "整人"
+      ]
     }
   ]
 }

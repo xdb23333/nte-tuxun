@@ -262,7 +262,7 @@ export class HethereauMapCanvas {
   }
 
   setGuessPin(pt) {
-    this.guessPin = pt ? { x: pt.x, y: pt.y } : null;
+    this.guessPin = pt ? { x: pt.x, y: pt.y, label: pt.label || '' } : null;
     this.render();
   }
 
@@ -427,7 +427,7 @@ export class HethereauMapCanvas {
 
     if (this.guessPin) {
       const gp = this.normToScreen(this.guessPin.x, this.guessPin.y);
-      this._drawPin(ctx, gp.x, gp.y, '#38bdf8', '#ffffff', this.truthPin ? '你的猜测' : '');
+      this._drawPin(ctx, gp.x, gp.y, '#38bdf8', '#ffffff', this.guessPin.label || (this.truthPin ? '你的猜测' : ''));
     }
 
     if (this.truthPin) {

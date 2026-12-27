@@ -50,8 +50,13 @@
       <div class="editor-pane">
         <canvas id="editorMapCanvas" class="map-canvas"></canvas>
         <div class="pane-bar">
-          <div class="pane-tag">② 点击海特洛大地图标定精确拍摄点（滚轮缩放 / 拖拽平移）</div>
-          <button class="btn btn-sm" id="btnEditorFocusCity">聚焦城区</button>
+          <div class="pane-tag" id="editorMapHint">② 海特洛大地图（答案已锁定，仅可滚轮缩放 / 拖拽查看）</div>
+          <div style="display: flex; gap: 6px;">
+            <button class="btn btn-accent2 btn-sm" id="btnStartPickCoord">调整答案坐标</button>
+            <button class="btn btn-primary btn-sm hidden" id="btnConfirmPickCoord" disabled>✓ 确认改为此处</button>
+            <button class="btn btn-sm hidden" id="btnCancelPickCoord">取消</button>
+            <button class="btn btn-sm" id="btnEditorFocusCity">聚焦城区</button>
+          </div>
         </div>
       </div>
     </section>
