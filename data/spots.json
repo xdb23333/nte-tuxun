@@ -297,6 +297,25 @@
         "蓝花海",
         "观景山坡"
       ]
+    },
+    {
+      "id": "spot_west_interchange_01",
+      "title": "西岸立交西侧樱花坡道住宅街角",
+      "district": "海特洛主城区 · 西岸立交西侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_200928.webp",
+      "x": 0.3484,
+      "y": 0.2657,
+      "northOffsetDeg": 1.8,
+      "minPitchDeg": -25.0,
+      "maxPitchDeg": 24.6,
+      "hint": "白色石砖十字路口，正北樱花上坡直对雪山，西北绿坡上有高压电塔，路旁可见蓝色 7-OCEANS 小货车、花剪日常部招牌与一排日式独栋民宅",
+      "difficulty": "hard",
+      "tags": [
+        "住宅街角",
+        "樱花坡道",
+        "小货车"
+      ]
     }
   ]
 }
