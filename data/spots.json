@@ -87,6 +87,25 @@
         "樱花树",
         "硬核"
       ]
+    },
+    {
+      "id": "spot_iya_avenue_01",
+      "title": "伊亚大道红色高架匝道弯道",
+      "district": "海特洛主城区 · 伊亚大道",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_191905.webp",
+      "x": 0.4603,
+      "y": 0.2822,
+      "northOffsetDeg": 4.4,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "红色沥青高架弯道与成排隔音玻璃墙，留意头顶隧道大风机、东侧远方的 VESTA 蓝牌与红电高塔",
+      "difficulty": "hard",
+      "tags": [
+        "高架匝道",
+        "红路面",
+        "隔音墙"
+      ]
     }
   ]
 }
