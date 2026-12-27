@@ -182,6 +182,25 @@
         "木质圆廊",
         "彩旗"
       ]
+    },
+    {
+      "id": "spot_yuanmupo_01",
+      "title": "愿木坡荧光神树广场",
+      "district": "海特洛主城区 · 愿木坡",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_193201.webp",
+      "x": 0.6115,
+      "y": 0.3605,
+      "northOffsetDeg": 11.1,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "黄昏暮色下发光的蓝紫巨型神树与圆形倒影水池，东南可远眺乐园岛摩天轮与飞艇，西侧是海特洛主城夜景",
+      "difficulty": "easy",
+      "tags": [
+        "愿木坡",
+        "神树",
+        "黄昏夜景"
+      ]
     }
   ]
 }
