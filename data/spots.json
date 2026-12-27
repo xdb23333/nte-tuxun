@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "mapId": "hethereau_v1",
+  "spots": [
+    {
+      "id": "spot_overpass_01",
+      "title": "高架桥夕阳弯道（示例点位）",
+      "district": "海特洛主城区",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/test_overpass.webp",
+      "x": 0.562,
+      "y": 0.485,
+      "northOffsetDeg": 0,
+      "minPitchDeg": -21.8,
+      "maxPitchDeg": 19.9,
+      "hint": "留意远处雪山、WITOP/HOED 大楼与红白 SALE 20% 招牌（可在 editor.html 中校准精确坐标与正北）",
+      "difficulty": "normal",
+      "tags": [
+        "高架桥",
+        "夕阳"
+      ]
+    }
+  ]
+}

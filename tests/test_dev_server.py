@@ -1,0 +1,118 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.dev_server import list_panoramas, save_spots_atomic, validate_spots_payload
+
+
+class TestDevServer(unittest.TestCase):
+    def test_valid_payload_passes(self) -> None:
+        payload = {
+            "version": 1,
+            "mapId": "hethereau_v1",
+            "spots": [
+                {
+                    "id": "spot_01",
+                    "title": "高架桥夕阳弯道",
+                    "district": "米格尔区",
+                    "mediaType": "pano360",
+                    "image": "assets/panoramas/test_overpass.webp",
+                    "x": 0.45,
+                    "y": 0.52,
+                    "northOffsetDeg": 120.0,
+                    "minPitchDeg": -20.0,
+                    "maxPitchDeg": 20.0,
+                    "hint": "远处有雪山",
+                    "difficulty": "normal",
+                    "tags": ["高架桥", "夕阳"],
+                }
+            ],
+        }
+        self.assertEqual(validate_spots_payload(payload), [])
+
+    def test_rejects_out_of_bounds_coords_and_path_traversal(self) -> None:
+        bad = {
+            "version": 1,
+            "mapId": "hethereau_v1",
+            "spots": [
+                {
+                    "id": "bad",
+                    "title": "",
+                    "district": "x",
+                    "mediaType": "pano360",
+                    "image": "../secret.webp",
+                    "x": 1.2,
+                    "y": -0.1,
+                    "northOffsetDeg": 0,
+                }
+            ],
+        }
+        errs = validate_spots_payload(bad)
+        self.assertTrue(any("image" in e for e in errs), errs)
+        self.assertTrue(any("x" in e for e in errs), errs)
+        self.assertTrue(any("y" in e for e in errs), errs)
+        self.assertTrue(any("title" in e for e in errs), errs)
+
+    def test_rejects_leading_slash_and_duplicate_ids(self) -> None:
+        bad = {
+            "version": 1,
+            "mapId": "hethereau_v1",
+            "spots": [
+                {
+                    "id": "dup",
+                    "title": "t1",
+                    "district": "d",
+                    "mediaType": "pano360",
+                    "image": "/assets/panoramas/a.webp",
+                    "x": 0.5,
+                    "y": 0.5,
+                    "northOffsetDeg": 0,
+                },
+                {
+                    "id": "dup",
+                    "title": "t2",
+                    "district": "d",
+                    "mediaType": "pano360",
+                    "image": "assets/panoramas/b.webp",
+                    "x": 0.4,
+                    "y": 0.4,
+                    "northOffsetDeg": 0,
+                },
+            ],
+        }
+        errs = validate_spots_payload(bad)
+        self.assertTrue(any("image" in e for e in errs), errs)
+        self.assertTrue(any("重复" in e or "duplicate" in e.lower() for e in errs), errs)
+
+    def test_atomic_save_preserves_file_on_invalid_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "spots.json"
+            p.write_text('{"version":1,"mapId":"hethereau_v1","spots":[]}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                save_spots_atomic(p, {"spots": "not-a-list"})
+            self.assertEqual(json.loads(p.read_text(encoding="utf-8"))["spots"], [])
+
+    def test_list_panoramas_finds_webp_and_sidecar_meta(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pano_dir = root / "assets" / "panoramas"
+            pano_dir.mkdir(parents=True)
+            (pano_dir / "demo_spot.webp").write_bytes(b"RIFF")
+            (pano_dir / "demo_spot.json").write_text(
+                json.dumps({"minPitchDeg": -21.5, "maxPitchDeg": 20.5}), encoding="utf-8"
+            )
+            items = list_panoramas(root)
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0]["id"], "demo_spot")
+            self.assertEqual(items[0]["image"], "assets/panoramas/demo_spot.webp")
+            self.assertEqual(items[0]["meta"]["minPitchDeg"], -21.5)
+
+
+if __name__ == "__main__":
+    unittest.main()
