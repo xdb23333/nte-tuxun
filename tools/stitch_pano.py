@@ -574,7 +574,7 @@ def stitch_360(
     compensator.feed(corners, warped_imgs, warped_masks)
 
     # Seam finding on downscaled masks/images for speed (MultiBandBlender still runs at full eq_width)
-    seam_scale = 0.25
+    seam_scale = 0.18
     s_corners = [(int(round(x * seam_scale)), int(round(y * seam_scale))) for (x, y) in corners]
     s_imgs = [
         cv2.resize(im, (max(4, int(round(im.shape[1] * seam_scale))), max(4, int(round(im.shape[0] * seam_scale)))), interpolation=cv2.INTER_AREA).astype(np.float32)

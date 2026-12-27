@@ -106,6 +106,25 @@
         "红路面",
         "隔音墙"
       ]
+    },
+    {
+      "id": "spot_santoris_01",
+      "title": "圣托里斯大道北侧动漫街角",
+      "district": "海特洛主城区 · 圣托里斯大道",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_192054.webp",
+      "x": 0.4143,
+      "y": 0.2319,
+      "northOffsetDeg": 11.9,
+      "minPitchDeg": -28.5,
+      "maxPitchDeg": 16.6,
+      "hint": "留意转角女仆立牌与粉色小摩托、街对面「畅爽 / ONE MORE」广告墙及北侧红白铁道桥弯道",
+      "difficulty": "normal",
+      "tags": [
+        "动漫街角",
+        "服装店",
+        "商业街"
+      ]
     }
   ]
 }

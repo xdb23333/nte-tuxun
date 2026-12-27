@@ -1,0 +1,22 @@
+{
+  "image": "vid_20261227_192054.webp",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 488.3,
+  "sourceCount": 10,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedHFOVDeg": 83.3,
+  "estimatedVFOVDeg": 53.0,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 835,
+  "validBottomPx": 1348,
+  "maxPitchDeg": 16.6,
+  "minPitchDeg": -28.5,
+  "wrapSeamMeanDiff": 3.06,
+  "sourceVideo": "2026-12-27 19-20-54.mp4"
+}
