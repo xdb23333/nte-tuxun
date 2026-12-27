@@ -259,6 +259,25 @@
         "室内",
         "整人"
       ]
+    },
+    {
+      "id": "spot_flamingo_east_01",
+      "title": "弗拉明戈东侧铁道高架下围挡死胡同",
+      "district": "海特洛主城区 · 弗拉明戈大道东侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_195813.webp",
+      "x": 0.5974,
+      "y": 0.2957,
+      "northOffsetDeg": 16.2,
+      "minPitchDeg": -28.9,
+      "maxPitchDeg": 28.1,
+      "hint": "四面被土黄色铁皮围挡、白墙和灰墙小蓝门围死的隐秘小死角，唯一的破局线索是东北方向围挡顶上露出的双层墨绿色弯曲铁道高架桥",
+      "difficulty": "hard",
+      "tags": [
+        "围挡死胡同",
+        "高架铁道",
+        "整人"
+      ]
     }
   ]
 }
