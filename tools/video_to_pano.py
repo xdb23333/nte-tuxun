@@ -20,9 +20,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from locate_from_map_shot import locate_player_on_map, register_spot_to_json
 from stitch_pano import imwrite_unicode, stitch_360
 
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi", ".webm"}
+IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 
 
 def make_safe_stem(video_path: Path) -> str:
@@ -249,6 +251,15 @@ def extract_pan_keyframes(
     return [saved_map[o] for o in sorted(saved_map)]
 
 
+def _find_matching_map_shot(video_path: Path) -> Path | None:
+    """查找同目录下与视频同名的地图答案截图（如 01_驾校.mp4 -> 01_驾校.jpg/.png）。"""
+    for ext in IMAGE_EXTS:
+        cand = video_path.with_suffix(ext)
+        if cand.exists():
+            return cand
+    return None
+
+
 def process_video(
     video_path: Path,
     out_webp: Path,
@@ -257,6 +268,7 @@ def process_video(
     width: int = 4096,
     quality: int = 88,
     mode: str = "auto",
+    spots_path: Path | None = Path("data/spots.json"),
 ) -> dict:
     stem = out_webp.stem
     raw_dir = raw_root / stem
@@ -265,6 +277,24 @@ def process_video(
     # Record original video filename inside sidecar JSON for author traceability
     meta["sourceVideo"] = video_path.name
     out_webp.with_suffix(".json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # Auto-register spot if a matching map screenshot sits alongside the video!
+    map_shot = _find_matching_map_shot(video_path)
+    if map_shot is not None and spots_path is not None and spots_path.exists():
+        print(f"[自动定位] 发现同名地图答案截图 {map_shot.name}，正在提取坐标与朝向...", flush=True)
+        try:
+            loc = locate_player_on_map(map_shot)
+            title = video_path.stem
+            if re.match(r"^\d{4}-\d{2}-\d{2}[\s_]\d{2}-\d{2}-\d{2}$", title):
+                title = f"海特洛点位 · {stem}"
+            entry = register_spot_to_json(spots_path, out_webp, loc, title=title)
+            print(
+                f"      已自动入库 {spots_path}: {entry['id']} @ ({entry['x']}, {entry['y']}), N={entry['northOffsetDeg']}°",
+                flush=True,
+            )
+        except Exception as exc:
+            print(f"      [提示] 自动识别地图答案失败（全景图已保留，可去 editor.html 手动标点）: {exc}", flush=True)
+
     return meta
 
 

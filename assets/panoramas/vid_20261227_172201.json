@@ -3,7 +3,7 @@
   "mode": "ring",
   "width": 4096,
   "height": 2048,
-  "fileSizeKB": 433.8,
+  "fileSizeKB": 434.2,
   "sourceCount": 10,
   "cropBox": [
     4,
@@ -18,6 +18,5 @@
   "validBottomPx": 1321,
   "maxPitchDeg": 26.1,
   "minPitchDeg": -26.1,
-  "weakPairs": [],
-  "sourceVideo": "2026-12-27 17-22-01.mp4"
+  "weakPairs": []
 }

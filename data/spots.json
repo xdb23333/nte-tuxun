@@ -19,6 +19,21 @@
         "高架桥",
         "夕阳"
       ]
+    },
+    {
+      "id": "spot_driving_school_01",
+      "title": "海特洛驾校训练场",
+      "district": "海特洛主城区 · 北部",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_172201.webp",
+      "x": 0.5887,
+      "y": 0.179,
+      "northOffsetDeg": 14.7,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "留意北侧雪山、蓝色在建工地塔吊与训练场黄线桩桶",
+      "difficulty": "normal",
+      "tags": []
     }
   ]
 }

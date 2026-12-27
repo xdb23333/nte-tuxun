@@ -319,6 +319,10 @@ def stitch_cylindrical_ring(
     res = np.clip(res, 0, 255).astype(np.uint8)
     strip = res[:, pad_x : pad_x + W_cyl]
     strip_m = res_m[:, pad_x : pad_x + W_cyl]
+    # Center frame #1 at horizontal midpoint (u = 0.5 -> yaw = 0°) to match 3D mode & auto-North convention
+    roll_px = (W_cyl // 2) - (cy_w // 2)
+    strip = np.roll(strip, roll_px, axis=1)
+    strip_m = np.roll(strip_m, roll_px, axis=1)
 
     # Place cylindrical strip onto exact 2:1 equirectangular canvas
     H_eq = eq_width // 2
