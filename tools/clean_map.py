@@ -131,7 +131,39 @@ def clean_hethereau_map(
 
         cleaned[py1:py2, px1:px2] = fixed_patch
 
-    # 2. Remove western dusk-zone roads (雕羽岭盘山公路 + 洋葱头路) cleanly with deep sea color
+    # 2. Remove user custom white thumbtack pins using tone-matched base_map restoration
+    # Reference centers on 4600x3679 layout: (1600, 652) and (2170, 404)
+    for pin_cx, pin_cy in [(1600 + dx, 652 + dy), (2170 + dx, 404 + dy)]:
+        pad = 60
+        bx1, by1 = max(0, pin_cx - pad), max(0, pin_cy - pad)
+        bx2, by2 = min(w, pin_cx + pad), min(h, pin_cy + pad)
+        M_pin = M.copy()
+        M_pin[0, 2] -= bx1
+        M_pin[1, 2] -= by1
+        b_patch = cv2.warpAffine(base_bgr, M_pin, (bx2 - bx1, by2 - by1), flags=cv2.INTER_AREA)
+        m_patch = cleaned[by1:by2, bx1:bx2].copy()
+        py_g, px_g = np.mgrid[0 : (by2 - by1), 0 : (bx2 - bx1)]
+        dist_p = np.hypot((px_g - (pin_cx - bx1)) / 18.0, (py_g - (pin_cy - by1)) / 23.0)
+        p_hsv = cv2.cvtColor(m_patch, cv2.COLOR_BGR2HSV)
+        p_ref = (dist_p > 1.35) & (dist_p < 2.6) & (p_hsv[:, :, 1] < 35)
+        b_toned = b_patch.astype(np.float32)
+        if p_ref.sum() > 30:
+            for c in range(3):
+                src_v = b_toned[:, :, c][p_ref]
+                dst_v = m_patch[:, :, c].astype(np.float32)[p_ref]
+                if src_v.std() > 1.5:
+                    a, b_off = np.polyfit(src_v, dst_v, 1)
+                    b_toned[:, :, c] = np.clip(b_toned[:, :, c] * a + b_off, 0, 255)
+                else:
+                    b_toned[:, :, c] = np.clip(b_toned[:, :, c] + (dst_v.mean() - src_v.mean()), 0, 255)
+        alpha_p = np.clip((1.12 - dist_p) / 0.22, 0.0, 1.0)
+        cleaned[by1:by2, bx1:bx2] = np.clip(
+            b_toned * alpha_p[:, :, None] + m_patch.astype(np.float32) * (1.0 - alpha_p[:, :, None]),
+            0,
+            255,
+        ).astype(np.uint8)
+
+    # 3. Remove western dusk-zone roads (雕羽岭盘山公路 + 洋葱头路) cleanly with deep sea color
     sea_bgr = np.median(cleaned[2200 + dy : 2600 + dy, 450 + dx : 750 + dx].reshape(-1, 3), axis=0)
     dusk_poly = np.array(
         [
