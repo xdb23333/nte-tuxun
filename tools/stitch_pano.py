@@ -494,6 +494,32 @@ def stitch_360(
 
     print(f"      估算单帧视场角: HFOV ≈ {hfov_deg:.1f}°, VFOV ≈ {vfov_deg:.1f}°")
 
+    # Sanity check Bundle Adjustment outputs: diverged focal or extreme pitch => clean fallback to ring mode
+    focals_full = [cam.focal / work_scale for cam in cameras]
+    min_f, max_f = min(focals_full), max(focals_full)
+    max_abs_pitch = max(abs(p) for p in pitches) if pitches else 0.0
+    ba_diverged = (
+        min_f < 350.0
+        or (max_f / max(min_f, 1.0)) > 1.85
+        or max_abs_pitch > 26.0
+        or not (45.0 <= hfov_deg <= 115.0)
+    )
+    if ba_diverged and mode == "auto":
+        print(
+            f"[自动兜底] 3D 平差结果异常 (focal={min_f:.0f}..{max_f:.0f}px, maxPitch={max_abs_pitch:.1f}°, HFOV={hfov_deg:.1f}°)，"
+            f"自动切换柱面水平环模式 (ring)...",
+            flush=True,
+        )
+        return stitch_cylindrical_ring(
+            files,
+            cropped,
+            (x1, y1, x2, y2),
+            output_path,
+            eq_width,
+            quality,
+            save_debug,
+        )
+
     # Re-center panorama so frame #1 faces yaw = 0° cleanly (keep horizon level)
     fwd0 = cameras[0].R.astype(np.float64) @ np.array([0.0, 0.0, 1.0], dtype=np.float64)
     yaw0 = math.atan2(fwd0[0], fwd0[2])
@@ -543,8 +569,8 @@ def stitch_360(
     compensator = cv2.detail.ExposureCompensator_createDefault(cv2.detail.ExposureCompensator_GAIN_BLOCKS)
     compensator.feed(corners, warped_imgs, warped_masks)
 
-    # Seam finding on downscaled masks/images for speed
-    seam_scale = 0.5
+    # Seam finding on downscaled masks/images for speed (MultiBandBlender still runs at full eq_width)
+    seam_scale = 0.25
     s_corners = [(int(round(x * seam_scale)), int(round(y * seam_scale))) for (x, y) in corners]
     s_imgs = [
         cv2.resize(im, (max(4, int(round(im.shape[1] * seam_scale))), max(4, int(round(im.shape[0] * seam_scale)))), interpolation=cv2.INTER_AREA).astype(np.float32)
