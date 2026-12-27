@@ -34,6 +34,21 @@
       "hint": "留意北侧雪山、蓝色在建工地塔吊与训练场黄线桩桶",
       "difficulty": "normal",
       "tags": []
+    },
+    {
+      "id": "spot_wisteria_stairs_01",
+      "title": "紫藤花铁道楼梯巷",
+      "district": "海特洛主城区 · 索雷伊路北侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_04.webp",
+      "x": 0.5413,
+      "y": 0.1973,
+      "northOffsetDeg": 15.7,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "留意铁道旁紫藤花墙、绣球花台阶与远处红白高楼",
+      "difficulty": "normal",
+      "tags": []
     }
   ]
 }

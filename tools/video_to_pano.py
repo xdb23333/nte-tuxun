@@ -202,7 +202,7 @@ def extract_pan_keyframes(
 
     # Re-read video sequentially once to dump exact selected frames cleanly
     out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.glob("frame_*.png"):
+    for old in out_dir.glob("*.png"):
         old.unlink()
 
     want_map = {fn: order for order, fn in enumerate(target_frame_nums, 1)}
@@ -271,7 +271,7 @@ def process_video(
     spots_path: Path | None = Path("data/spots.json"),
 ) -> dict:
     stem = out_webp.stem
-    raw_dir = raw_root / stem
+    raw_dir = raw_root / f"video_{stem}"
     extract_pan_keyframes(video_path, raw_dir, num_frames=num_frames)
     meta = stitch_360(raw_dir, out_webp, eq_width=width, quality=quality, mode=mode)
     # Record original video filename inside sidecar JSON for author traceability
