@@ -144,6 +144,25 @@
         "夕阳海景",
         "隧道口"
       ]
+    },
+    {
+      "id": "spot_sw_island_02",
+      "title": "西南离岛碧水礁石夕阳滩",
+      "district": "海特洛外海 · 西南离岛",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_192655.webp",
+      "x": 0.1722,
+      "y": 0.8719,
+      "northOffsetDeg": 9.8,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "身处离岛东南浅滩礁石，正北是环岛挡墙与绿树山坡，东侧夕阳海面横跨超长跨海大桥，东北远眺奥利哈刚理想馆与主城天际线",
+      "difficulty": "hard",
+      "tags": [
+        "离岛",
+        "沙滩礁石",
+        "跨海大桥"
+      ]
     }
   ]
 }
