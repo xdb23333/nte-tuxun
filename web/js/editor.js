@@ -6,6 +6,7 @@
 
 import { PanoViewer } from './pano-viewer.js';
 import { HethereauMapCanvas } from './map-canvas.js';
+import { formatHeadingDeg } from './scoring.js';
 
 const COMPASS_MARKS = [
   { deg: 0, label: 'N', cls: 'cardinal north' },
@@ -81,7 +82,7 @@ function initCompass() {
 }
 
 function updateCompass(headingDeg) {
-  dom.compassDeg.textContent = `${Math.round(headingDeg)}°`;
+  dom.compassDeg.textContent = formatHeadingDeg(headingDeg);
   for (const m of state.compassEls) {
     let diff = m.deg - headingDeg;
     if (diff > 180) diff -= 360;
@@ -118,6 +119,8 @@ function escapeHtml(str) {
 
 function syncMapPins() {
   if (!state.mapCanvas) return;
+  const hasSelection = state.selectedIndex >= 0 && state.selectedIndex < state.spots.length;
+  state.mapCanvas.setInteractive(hasSelection);
   const ghosts = state.spots.map((s, idx) => ({
     id: s.id,
     title: s.title,
@@ -126,12 +129,30 @@ function syncMapPins() {
     active: idx === state.selectedIndex,
   }));
   state.mapCanvas.setGhostPins(ghosts);
-  const cur = state.spots[state.selectedIndex];
+  const cur = hasSelection ? state.spots[state.selectedIndex] : null;
   if (cur && Number.isFinite(cur.x) && Number.isFinite(cur.y)) {
     state.mapCanvas.setGuessPin({ x: cur.x, y: cur.y });
   } else {
     state.mapCanvas.setGuessPin(null);
   }
+}
+
+function clearForm() {
+  dom.fId.value = '';
+  dom.fTitle.value = '';
+  dom.fDistrict.value = '';
+  dom.fImage.value = '';
+  dom.fX.value = '';
+  dom.fY.value = '';
+  dom.fNorth.value = '0';
+  dom.fMinPitch.value = '-21';
+  dom.fMaxPitch.value = '21';
+  dom.fDifficulty.value = 'normal';
+  dom.fTags.value = '';
+  dom.fHint.value = '';
+  renderPanoSelect('');
+  dom.btnSetNorth.disabled = true;
+  dom.btnDeleteSpot.disabled = true;
 }
 
 function renderPanoSelect(selectedImage = '') {
@@ -155,6 +176,8 @@ function renderPanoSelect(selectedImage = '') {
 
 function fillForm(spot) {
   if (!spot) return;
+  dom.btnSetNorth.disabled = false;
+  dom.btnDeleteSpot.disabled = false;
   dom.fId.value = spot.id || '';
   dom.fTitle.value = spot.title || '';
   dom.fDistrict.value = spot.district || '';
@@ -220,11 +243,17 @@ async function selectSpot(index, focusMap = true) {
 }
 
 function createNewSpot() {
-  const nextNum = state.spots.length + 1;
+  const usedIds = new Set(state.spots.map((s) => s.id));
+  let nextNum = state.spots.length + 1;
+  let candidateId = `spot_${String(nextNum).padStart(2, '0')}`;
+  while (usedIds.has(candidateId)) {
+    nextNum += 1;
+    candidateId = `spot_${String(nextNum).padStart(2, '0')}`;
+  }
   const defaultPano = state.panoramas[0];
   const meta = (defaultPano && defaultPano.meta) || {};
   const spot = {
-    id: `spot_${String(nextNum).padStart(2, '0')}`,
+    id: candidateId,
     title: `海特洛新点位 #${nextNum}`,
     district: '海特洛主城区',
     mediaType: 'pano360',
@@ -252,6 +281,7 @@ function deleteCurrentSpot() {
     selectSpot(Math.min(state.selectedIndex, state.spots.length - 1), false);
   } else {
     state.selectedIndex = -1;
+    clearForm();
     renderSpotList();
   }
   showToast('已从列表移除，别忘了点击「保存到本地题库」生效');
@@ -373,25 +403,32 @@ async function boot() {
   initCompass();
   bindEvents();
 
-  state.panoViewer = new PanoViewer(dom.panoCanvas, {
-    onViewChange: ({ headingDeg }) => updateCompass(headingDeg),
-  });
+  try {
+    state.panoViewer = new PanoViewer(dom.panoCanvas, {
+      onViewChange: ({ headingDeg }) => updateCompass(headingDeg),
+    });
 
-  state.mapCanvas = new HethereauMapCanvas(dom.mapCanvas, {
-    interactive: true,
-    onPick: (pt) => {
-      if (state.selectedIndex < 0) return;
-      dom.fX.value = pt.x.toFixed(4);
-      dom.fY.value = pt.y.toFixed(4);
-      syncFormToCurrentSpot();
-      showToast(`已拾取坐标 (${pt.x.toFixed(4)}, ${pt.y.toFixed(4)})`);
-    },
-  });
+    state.mapCanvas = new HethereauMapCanvas(dom.mapCanvas, {
+      interactive: false,
+      onPick: (pt) => {
+        if (state.selectedIndex < 0) return;
+        dom.fX.value = pt.x.toFixed(4);
+        dom.fY.value = pt.y.toFixed(4);
+        syncFormToCurrentSpot();
+        showToast(`已拾取坐标 (${pt.x.toFixed(4)}, ${pt.y.toFixed(4)})`);
+      },
+    });
 
-  // Load map metadata & base map
-  const metaRes = await fetch('./assets/map/map_meta.json');
-  state.mapMeta = await metaRes.json();
-  await state.mapCanvas.loadMap(`./${state.mapMeta.image}`, state.mapMeta);
+    const metaRes = await fetch('./assets/map/map_meta.json');
+    if (!metaRes.ok) throw new Error('无法读取 assets/map/map_meta.json');
+    state.mapMeta = await metaRes.json();
+    await state.mapCanvas.loadMap(`./${state.mapMeta.image}`, state.mapMeta);
+  } catch (err) {
+    dom.apiStatusPill.textContent = '❌ 工作台初始化失败';
+    dom.apiStatusPill.classList.add('offline');
+    showToast(err.message || '初始化失败');
+    return;
+  }
 
   // Probe local dev_server API (gracefully falls back to static data/spots.json)
   try {
@@ -426,6 +463,8 @@ async function boot() {
   renderSpotList();
   if (state.spots.length > 0) {
     await selectSpot(0, true);
+  } else {
+    clearForm();
   }
 }
 

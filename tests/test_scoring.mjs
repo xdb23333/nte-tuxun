@@ -80,3 +80,11 @@ test('computeGrade and buildShareText format expected summary', () => {
   assert.match(text, /高架桥/);
   assert.match(text, /超时未标点/);
 });
+
+test('formatHeadingDeg never outputs 360° near 359.6°', async () => {
+  const mod = await import('../web/js/scoring.js');
+  assert.equal(typeof mod.formatHeadingDeg, 'function');
+  assert.equal(mod.formatHeadingDeg(359.7), '0°');
+  assert.equal(mod.formatHeadingDeg(0), '0°');
+  assert.equal(mod.formatHeadingDeg(180.4), '180°');
+});

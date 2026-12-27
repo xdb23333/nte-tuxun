@@ -92,6 +92,11 @@ export class HethereauMapCanvas {
       }
     };
 
+    this._onPointerCancel = () => {
+      this._dragging = false;
+      c.classList.remove('dragging');
+    };
+
     this._onWheel = (e) => {
       e.preventDefault();
       if (!this.img) return;
@@ -107,7 +112,7 @@ export class HethereauMapCanvas {
     c.addEventListener('pointerdown', this._onPointerDown);
     c.addEventListener('pointermove', this._onPointerMove);
     c.addEventListener('pointerup', this._onPointerUp);
-    c.addEventListener('pointercancel', this._onPointerUp);
+    c.addEventListener('pointercancel', this._onPointerCancel);
     c.addEventListener('wheel', this._onWheel, { passive: false });
     window.addEventListener('resize', this._onResize);
 
@@ -439,7 +444,7 @@ export class HethereauMapCanvas {
     c.removeEventListener('pointerdown', this._onPointerDown);
     c.removeEventListener('pointermove', this._onPointerMove);
     c.removeEventListener('pointerup', this._onPointerUp);
-    c.removeEventListener('pointercancel', this._onPointerUp);
+    c.removeEventListener('pointercancel', this._onPointerCancel);
     c.removeEventListener('wheel', this._onWheel);
     window.removeEventListener('resize', this._onResize);
     if (this._ro) this._ro.disconnect();

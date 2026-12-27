@@ -113,6 +113,62 @@ class TestDevServer(unittest.TestCase):
             self.assertEqual(items[0]["image"], "assets/panoramas/demo_spot.webp")
             self.assertEqual(items[0]["meta"]["minPitchDeg"], -21.5)
 
+    def test_rejects_nan_infinity_bad_types_and_inverted_pitch(self) -> None:
+        bad = {
+            "version": "oops",
+            "mapId": "",
+            "spots": [
+                {
+                    "id": "s1",
+                    "title": "ok",
+                    "district": 123,
+                    "mediaType": "pano360",
+                    "image": "assets\\panoramas\\x.webp?v=1",
+                    "x": 0.5,
+                    "y": 0.5,
+                    "northOffsetDeg": float("nan"),
+                    "minPitchDeg": 15.0,
+                    "maxPitchDeg": -15.0,
+                    "tags": 123,
+                    "hint": 456,
+                }
+            ],
+        }
+        errs = validate_spots_payload(bad)
+        joined = " | ".join(errs)
+        self.assertIn("version", joined)
+        self.assertIn("mapId", joined)
+        self.assertIn("northOffsetDeg", joined)
+        self.assertIn("minPitchDeg", joined)
+        self.assertIn("tags", joined)
+        self.assertIn("hint", joined)
+        self.assertIn("image", joined)
+
+    def test_csrf_check_rejects_foreign_origin_and_non_json(self) -> None:
+        from tools.dev_server import is_allowed_post_request
+
+        self.assertTrue(
+            is_allowed_post_request(
+                host="127.0.0.1:8765",
+                origin="http://127.0.0.1:8765",
+                content_type="application/json; charset=utf-8",
+            )
+        )
+        self.assertFalse(
+            is_allowed_post_request(
+                host="127.0.0.1:8765",
+                origin="https://evil.example.com",
+                content_type="application/json",
+            )
+        )
+        self.assertFalse(
+            is_allowed_post_request(
+                host="127.0.0.1:8765",
+                origin=None,
+                content_type="text/plain",
+            )
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

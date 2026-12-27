@@ -12,6 +12,7 @@ import {
   computeNormalizedDistance,
   computeRoundScore,
   formatDistanceMeters,
+  formatHeadingDeg,
   sampleRoundSpots,
 } from './scoring.js';
 
@@ -90,6 +91,7 @@ const app = {
   timedMode: false,
   rounds: [],
   currentIndex: 0,
+  roundToken: 0,
   results: [],
   currentPin: null,
   timerLeft: TIMED_SECONDS,
@@ -109,10 +111,24 @@ function showToast(msg) {
   app.toastHandle = setTimeout(() => dom.toast.classList.add('hidden'), 2400);
 }
 
-function readBestScore() {
+function readBestScore(maxScore) {
   try {
     const raw = localStorage.getItem(BEST_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.byMax === 'object' && parsed.byMax !== null) {
+      const val = parsed.byMax[String(maxScore)];
+      return Number.isFinite(val) ? { score: val, maxScore } : null;
+    }
+    if (
+      parsed &&
+      Number.isFinite(parsed.score) &&
+      Number.isFinite(parsed.maxScore) &&
+      parsed.maxScore === maxScore
+    ) {
+      return { score: parsed.score, maxScore: parsed.maxScore };
+    }
+    return null;
   } catch (_) {
     return null;
   }
@@ -120,7 +136,17 @@ function readBestScore() {
 
 function writeBestScore(score, maxScore) {
   try {
-    localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify({ score, maxScore, updatedAt: Date.now() }));
+    let store = { byMax: {} };
+    const raw = localStorage.getItem(BEST_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.byMax === 'object' && parsed.byMax !== null) {
+        store = parsed;
+      }
+    }
+    store.byMax[String(maxScore)] = score;
+    store.updatedAt = Date.now();
+    localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(store));
   } catch (_) {
     // ignore private browsing quota errors
   }
@@ -137,7 +163,7 @@ function initCompass() {
 }
 
 function updateCompass(headingDeg) {
-  dom.compassDeg.textContent = `${Math.round(headingDeg)}°`;
+  dom.compassDeg.textContent = formatHeadingDeg(headingDeg);
   for (const m of app.compassEls) {
     let diff = m.deg - headingDeg;
     if (diff > 180) diff -= 360;
@@ -196,7 +222,8 @@ function refreshStartStats() {
   dom.statSpotCount.textContent = `${n}`;
   dom.statRoundCount.textContent = n > 0 ? `${rounds} 轮` : '0 轮';
 
-  const best = readBestScore();
+  const maxScore = rounds * MAX_ROUND_SCORE;
+  const best = rounds > 0 ? readBestScore(maxScore) : null;
   dom.statBestScore.textContent = best ? `${best.score} / ${best.maxScore}` : '暂无记录';
 
   if (n === 0) {
@@ -229,8 +256,10 @@ async function startGame() {
 }
 
 async function beginRound(index) {
+  const token = ++app.roundToken;
   app.currentIndex = index;
   app.currentPin = null;
+  stopTimer();
   app.panoViewer.setAutoSpin(false);
   const spot = app.rounds[index];
 
@@ -242,7 +271,7 @@ async function beginRound(index) {
   dom.pinStatus.textContent = '请在地图上点击选点';
   dom.btnSubmitGuess.disabled = true;
   dom.hintBox.classList.add('hidden');
-  if (spot.hint && spot.hint.trim()) {
+  if (typeof spot.hint === 'string' && spot.hint.trim()) {
     dom.btnShowHint.classList.remove('hidden');
     dom.hintBox.textContent = `线索：${spot.hint}`;
   } else {
@@ -255,16 +284,19 @@ async function beginRound(index) {
   app.playMap.resetFocus();
 
   try {
-    await app.panoViewer.loadPanorama(`./${spot.image}`, {
+    const loadRes = await app.panoViewer.loadPanorama(`./${spot.image}`, {
       northOffsetDeg: Number(spot.northOffsetDeg) || 0,
       minPitchDeg: Number.isFinite(spot.minPitchDeg) ? spot.minPitchDeg : -21,
       maxPitchDeg: Number.isFinite(spot.maxPitchDeg) ? spot.maxPitchDeg : 21,
       initialHeadingDeg: Math.random() * 360,
     });
+    if (loadRes && loadRes.superseded) return;
   } catch (err) {
+    if (token !== app.roundToken || app.phase !== 'playing') return;
     showToast(err.message || '全景图加载失败');
   }
 
+  if (token !== app.roundToken || app.phase !== 'playing') return;
   startTimer();
 }
 
@@ -359,7 +391,7 @@ function showFinalSummary() {
   dom.sumGradeLabel.textContent = gradeInfo.label;
   dom.sumScoreLine.textContent = `总分 ${totalScore} / ${maxTotal}（共 ${app.rounds.length} 轮）`;
 
-  const prevBest = readBestScore();
+  const prevBest = readBestScore(maxTotal);
   const isNewBest = !prevBest || totalScore > prevBest.score;
   if (isNewBest && totalScore > 0) {
     writeBestScore(totalScore, maxTotal);
@@ -441,6 +473,7 @@ function bindUI() {
   dom.btnResetPano.addEventListener('click', () => app.panoViewer.resetView());
   dom.btnShowHint.addEventListener('click', () => dom.hintBox.classList.toggle('hidden'));
   dom.btnBackMenu.addEventListener('click', () => {
+    app.roundToken += 1;
     stopTimer();
     setPhase('start');
     refreshStartStats();
@@ -469,6 +502,11 @@ function bindUI() {
   });
   dom.btnCopyShare.addEventListener('click', () => copyShareSummary());
 
+  // Keep minimap expanded while actively dragging so pointer leaving dock doesn't shrink it mid-pan
+  dom.playMapCanvas.addEventListener('pointerdown', () => dom.minimapDock.classList.add('expanded'));
+  window.addEventListener('pointerup', () => dom.minimapDock.classList.remove('expanded'));
+  window.addEventListener('pointercancel', () => dom.minimapDock.classList.remove('expanded'));
+
   // Re-sync play map canvas whenever hover transition finishes
   dom.minimapDock.addEventListener('transitionend', () => {
     if (app.playMap) app.playMap.resize(true);
@@ -491,22 +529,22 @@ async function boot() {
   initCompass();
   bindUI();
 
-  app.panoViewer = new PanoViewer(dom.panoCanvas, {
-    onViewChange: ({ headingDeg }) => updateCompass(headingDeg),
-  });
-
-  app.playMap = new HethereauMapCanvas(dom.playMapCanvas, {
-    interactive: true,
-    onPick: (pt) => {
-      app.currentPin = pt;
-      dom.pinStatus.textContent = `已选点 (${(pt.x * 100).toFixed(1)}%, ${(pt.y * 100).toFixed(1)}%)`;
-      dom.btnSubmitGuess.disabled = false;
-    },
-  });
-  app.resultMap = new HethereauMapCanvas(dom.resultMapCanvas, { interactive: false });
-  app.summaryMap = new HethereauMapCanvas(dom.summaryMapCanvas, { interactive: false });
-
   try {
+    app.panoViewer = new PanoViewer(dom.panoCanvas, {
+      onViewChange: ({ headingDeg }) => updateCompass(headingDeg),
+    });
+
+    app.playMap = new HethereauMapCanvas(dom.playMapCanvas, {
+      interactive: true,
+      onPick: (pt) => {
+        app.currentPin = pt;
+        dom.pinStatus.textContent = `已选点 (${(pt.x * 100).toFixed(1)}%, ${(pt.y * 100).toFixed(1)}%)`;
+        dom.btnSubmitGuess.disabled = false;
+      },
+    });
+    app.resultMap = new HethereauMapCanvas(dom.resultMapCanvas, { interactive: false });
+    app.summaryMap = new HethereauMapCanvas(dom.summaryMapCanvas, { interactive: false });
+
     const [metaRes, spotsRes] = await Promise.all([
       fetch('./assets/map/map_meta.json'),
       fetch('./data/spots.json'),

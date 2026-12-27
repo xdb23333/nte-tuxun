@@ -10,9 +10,9 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import math
 import mimetypes
 import os
-import socketserver
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -28,15 +28,40 @@ mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
 
 
-def _is_safe_rel_path(path_str: str) -> bool:
+def _is_safe_rel_path(path_str: Any) -> bool:
     if not isinstance(path_str, str) or not path_str.strip():
         return False
-    if path_str.startswith("/") or path_str.startswith("\\") or ":" in path_str:
+    if (
+        path_str.startswith("/")
+        or "\\" in path_str
+        or ":" in path_str
+        or "?" in path_str
+        or "#" in path_str
+        or any(ord(ch) < 32 for ch in path_str)
+    ):
         return False
-    parts = path_str.replace("\\", "/").split("/")
-    if any(p in ("..", "") for p in parts):
+    parts = path_str.split("/")
+    if any(p in (".", "..", "") for p in parts):
         return False
     return parts[0] == "assets"
+
+
+def _is_finite_number(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+
+
+def is_allowed_post_request(host: str | None, origin: str | None, content_type: str | None) -> bool:
+    """本地写盘接口 CSRF 防护：要求 localhost Host、合法 Origin（如有）及 JSON Content-Type。"""
+    allowed_hosts = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
+    if not host or host.strip().lower() not in allowed_hosts:
+        return False
+    if origin is not None:
+        allowed_origins = {f"http://{HOST}:{PORT}", f"http://localhost:{PORT}"}
+        if origin.strip().lower() not in allowed_origins:
+            return False
+    if not content_type or not content_type.split(";", 1)[0].strip().lower() == "application/json":
+        return False
+    return True
 
 
 def validate_spots_payload(payload: Any) -> list[str]:
@@ -45,9 +70,18 @@ def validate_spots_payload(payload: Any) -> list[str]:
     if not isinstance(payload, dict):
         return ["顶层必须是 JSON 对象"]
 
+    version = payload.get("version", 1)
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+        errors.append("version: 必须是正整数")
+
+    map_id = payload.get("mapId", "hethereau_v1")
+    if not isinstance(map_id, str) or not map_id.strip():
+        errors.append("mapId: 必须是非空字符串")
+
     spots = payload.get("spots")
     if not isinstance(spots, list):
-        return ["spots 字段必须是数组"]
+        errors.append("spots 字段必须是数组")
+        return errors
 
     seen_ids: set[str] = set()
     for idx, spot in enumerate(spots):
@@ -68,30 +102,47 @@ def validate_spots_payload(payload: Any) -> list[str]:
         if not isinstance(title, str) or not title.strip():
             errors.append(f"{prefix}.title: 不能为空")
 
+        if "district" in spot and not isinstance(spot["district"], str):
+            errors.append(f"{prefix}.district: 必须是字符串")
+        if "hint" in spot and not isinstance(spot["hint"], str):
+            errors.append(f"{prefix}.hint: 必须是字符串")
+        if "difficulty" in spot and spot["difficulty"] not in ("easy", "normal", "hard"):
+            errors.append(f"{prefix}.difficulty: 仅支持 easy / normal / hard")
+        if "tags" in spot:
+            tags = spot["tags"]
+            if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+                errors.append(f"{prefix}.tags: 必须是字符串数组")
+
         media_type = spot.get("mediaType", "pano360")
         if media_type not in ("pano360", "image"):
             errors.append(f"{prefix}.mediaType: 仅支持 pano360 或 image")
 
         image = spot.get("image")
         if not _is_safe_rel_path(image):
-            errors.append(f"{prefix}.image: 必须是 assets/ 开头的安全相对路径（不能带前导 / 或 ..）")
+            errors.append(f"{prefix}.image: 必须是 assets/ 开头的安全相对路径（不能带前导 /、\\、? 或 ..）")
 
         for axis in ("x", "y"):
             val = spot.get(axis)
-            if not isinstance(val, (int, float)) or isinstance(val, bool) or not (0.0 <= float(val) <= 1.0):
-                errors.append(f"{prefix}.{axis}: 必须是 [0, 1] 之间的数字")
+            if not _is_finite_number(val) or not (0.0 <= float(val) <= 1.0):
+                errors.append(f"{prefix}.{axis}: 必须是 [0, 1] 之间的有限数字")
 
         north = spot.get("northOffsetDeg", 0.0)
-        if not isinstance(north, (int, float)) or isinstance(north, bool):
-            errors.append(f"{prefix}.northOffsetDeg: 必须是数字")
+        if not _is_finite_number(north):
+            errors.append(f"{prefix}.northOffsetDeg: 必须是有限数字")
 
-        for pitch_key in ("minPitchDeg", "maxPitchDeg"):
-            if pitch_key in spot and (
-                not isinstance(spot[pitch_key], (int, float))
-                or isinstance(spot[pitch_key], bool)
-                or not (-90.0 <= float(spot[pitch_key]) <= 90.0)
-            ):
-                errors.append(f"{prefix}.{pitch_key}: 必须是 [-90, 90] 之间的数字")
+        min_p = spot.get("minPitchDeg")
+        max_p = spot.get("maxPitchDeg")
+        for pitch_key, pv in (("minPitchDeg", min_p), ("maxPitchDeg", max_p)):
+            if pv is not None and (not _is_finite_number(pv) or not (-90.0 <= float(pv) <= 90.0)):
+                errors.append(f"{prefix}.{pitch_key}: 必须是 [-90, 90] 之间的有限数字")
+        if (
+            min_p is not None
+            and max_p is not None
+            and _is_finite_number(min_p)
+            and _is_finite_number(max_p)
+            and float(min_p) >= float(max_p)
+        ):
+            errors.append(f"{prefix}.minPitchDeg: 必须小于 maxPitchDeg")
 
     return errors
 
@@ -108,7 +159,7 @@ def save_spots_atomic(target: Path, payload: dict[str, Any]) -> None:
         "spots": payload["spots"],
     }
     target.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(normalized, indent=2, ensure_ascii=False) + "\n"
+    text = json.dumps(normalized, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
 
     fd, tmp_path = tempfile.mkstemp(prefix="spots_", suffix=".tmp", dir=str(target.parent))
     try:
@@ -161,6 +212,9 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         clean_path = self.path.split("?", 1)[0]
+        if clean_path.startswith(("/.git", "/assets/raw", "/.venv")):
+            self.send_error(403, "Forbidden")
+            return
         if clean_path == "/api/panoramas":
             self._send_json(200, {"panoramas": list_panoramas(ROOT)})
             return
@@ -183,6 +237,14 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(404, {"ok": False, "errors": ["未知接口"]})
             return
 
+        if not is_allowed_post_request(
+            host=self.headers.get("Host"),
+            origin=self.headers.get("Origin"),
+            content_type=self.headers.get("Content-Type"),
+        ):
+            self._send_json(403, {"ok": False, "errors": ["拒绝非本机或非 JSON 来源的写入请求"]})
+            return
+
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -193,8 +255,12 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         body = self.rfile.read(length)
+
+        def _reject_non_finite(token: str) -> None:
+            raise ValueError(f"不允许非有限数字常量: {token}")
+
         try:
-            payload = json.loads(body.decode("utf-8"))
+            payload = json.loads(body.decode("utf-8"), parse_constant=_reject_non_finite)
         except Exception as exc:
             self._send_json(400, {"ok": False, "errors": [f"JSON 解析失败: {exc}"]})
             return
@@ -213,10 +279,15 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
         self._send_json(200, {"ok": True, "count": len(payload["spots"])})
 
 
+class LocalThreadingServer(http.server.ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 64
+
+
 def main() -> None:
     handler = functools.partial(DevServerHandler, directory=str(ROOT))
-    socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer((HOST, PORT), handler) as httpd:
+    with LocalThreadingServer((HOST, PORT), handler) as httpd:
         print(f"NTE Tuxun 本地服务已启动: http://{HOST}:{PORT}/", flush=True)
         print(f"本地录题工作台: http://{HOST}:{PORT}/editor.html", flush=True)
         httpd.serve_forever()

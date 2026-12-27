@@ -222,6 +222,26 @@ export class PanoViewer {
     }
   }
 
+  _ensurePotSource(img) {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const isPot = (n) => n > 0 && (n & (n - 1)) === 0;
+    if (isPot(w) && isPot(h)) return img;
+    const nearestPot = (n, cap) => {
+      let p = 1;
+      while (p < n && p < cap) p <<= 1;
+      return Math.min(p, cap);
+    };
+    const tw = nearestPot(w, 4096);
+    const th = nearestPot(h, 2048);
+    const off = document.createElement('canvas');
+    off.width = tw;
+    off.height = th;
+    const octx = off.getContext('2d');
+    octx.drawImage(img, 0, 0, tw, th);
+    return off;
+  }
+
   loadPanorama(imageUrl, opts = {}) {
     const token = ++this.state.loadToken;
     this.state.ready = false;
@@ -247,17 +267,24 @@ export class PanoViewer {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        if (this._destroyed || token !== this.state.loadToken) return;
+        if (this._destroyed || token !== this.state.loadToken) {
+          resolve({ superseded: true });
+          return;
+        }
         const gl = this.gl;
+        const source = this._ensurePotSource(img);
         gl.bindTexture(gl.TEXTURE_2D, this._tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
         this.state.ready = true;
         this._clampPitch();
         this.resize();
-        resolve({ width: img.naturalWidth, height: img.naturalHeight });
+        resolve({ width: img.naturalWidth, height: img.naturalHeight, superseded: false });
       };
       img.onerror = () => {
-        if (this._destroyed || token !== this.state.loadToken) return;
+        if (this._destroyed || token !== this.state.loadToken) {
+          resolve({ superseded: true });
+          return;
+        }
         reject(new Error(`全景图加载失败: ${imageUrl}`));
       };
       img.src = imageUrl;

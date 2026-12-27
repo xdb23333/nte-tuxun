@@ -65,6 +65,14 @@ export function normalizeHeadingDeg(rawYawDeg, northOffsetDeg = 0) {
 }
 
 /**
+ * 格式化罗盘整数角度（避免 359.7° 四舍五入输出 360°）。
+ */
+export function formatHeadingDeg(headingDeg) {
+  const norm = ((headingDeg % 360) + 360) % 360;
+  return `${Math.round(norm) % 360}°`;
+}
+
+/**
  * 从题库中无放回随机抽取 min(desiredRounds, spots.length) 道题目（Fisher-Yates）。
  */
 export function sampleRoundSpots(spots, desiredRounds = 5, rng = Math.random) {
