@@ -125,6 +125,25 @@
         "服装店",
         "商业街"
       ]
+    },
+    {
+      "id": "spot_sw_island_01",
+      "title": "西南离岛夕阳海湾隧道口",
+      "district": "海特洛外海 · 西南离岛",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_192306.webp",
+      "x": 0.1237,
+      "y": 0.8206,
+      "northOffsetDeg": 16.3,
+      "minPitchDeg": -26.1,
+      "maxPitchDeg": 26.1,
+      "hint": "隔海远眺山顶圆形建筑「奥利哈刚理想馆」与东北方向的海特洛天际线，身旁是山体隧道口与夕阳海岸护栏",
+      "difficulty": "hard",
+      "tags": [
+        "离岛",
+        "夕阳海景",
+        "隧道口"
+      ]
     }
   ]
 }
