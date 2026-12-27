@@ -316,6 +316,25 @@
         "樱花坡道",
         "小货车"
       ]
+    },
+    {
+      "id": "spot_cape_dome_01",
+      "title": "海角广场星光穹顶之巅",
+      "district": "海特洛主城区 · 海角广场",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261227_202043.webp",
+      "x": 0.5564,
+      "y": 0.4733,
+      "northOffsetDeg": 12.0,
+      "minPitchDeg": -21.7,
+      "maxPitchDeg": 19.1,
+      "hint": "脚下是流光溢彩的蓝紫星光巨型穹顶，360° 无遮挡环视海特洛湾夜景：正北是主城红顶高楼与天际线，东望乐园岛摩天轮，西望跨海大桥与海湾灯塔",
+      "difficulty": "easy",
+      "tags": [
+        "星光穹顶",
+        "海景夜景",
+        "地标"
+      ]
     }
   ]
 }

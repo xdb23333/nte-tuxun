@@ -1,0 +1,23 @@
+{
+  "image": "vid_20261227_202043.webp",
+  "mode": "ring",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 282.6,
+  "sourceCount": 12,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedHFOVDeg": 81.5,
+  "estimatedVFOVDeg": 51.6,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 807,
+  "validBottomPx": 1271,
+  "maxPitchDeg": 19.1,
+  "minPitchDeg": -21.7,
+  "weakPairs": [],
+  "sourceVideo": "2026-12-27 20-20-43.mp4"
+}
