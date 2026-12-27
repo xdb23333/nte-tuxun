@@ -22,6 +22,73 @@ import numpy as np
 from PIL import Image
 
 
+def _extract_cursor_template(cap: cv2.VideoCapture, total_frames: int, ui_mask: np.ndarray) -> np.ndarray | None:
+    """从地图静止、仅鼠标移动的相邻帧中自动提取游戏鼠标指针像素模板。"""
+    h, w = ui_mask.shape[:2]
+    safe = ui_mask.copy()
+    safe[:140, :] = 0
+    safe[h - 160 :, :] = 0
+    safe[:, :250] = 0
+    safe[:, w - 250 :] = 0
+
+    best_tpl = None
+    best_score = -1.0
+    for fidx in range(20, min(total_frames - 2, 920), 15):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, fidx)
+        ok1, f1 = cap.read()
+        ok2, f2 = cap.read()
+        if not (ok1 and ok2):
+            break
+        diff = cv2.absdiff(f1, f2).max(axis=2)
+        diff[safe == 0] = 0
+        changed = int((diff > 40).sum())
+        if not (40 <= changed <= 1400):
+            continue
+        # Isolate bright cursor pixels present in f1 but not f2
+        delta1 = f1.max(axis=2).astype(np.int16) - f2.max(axis=2).astype(np.int16)
+        c_mask = (delta1 > 45) & (diff > 45)
+        ys, xs = np.where(c_mask)
+        if len(xs) < 25:
+            continue
+        bw, bh = int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
+        if not (12 <= bw <= 42 and 14 <= bh <= 48):
+            continue
+        y1, y2 = max(0, int(ys.min()) - 3), min(h, int(ys.max()) + 4)
+        x1, x2 = max(0, int(xs.min()) - 3), min(w, int(xs.max()) + 4)
+        bg_dark = float(f2[y1:y2, x1:x2].mean())
+        # Prefer cursor extracted on a clean dark background
+        score = float(len(xs)) - bg_dark * 4.0
+        if score > best_score:
+            best_score = score
+            best_tpl = f1[y1:y2, x1:x2].copy()
+    return best_tpl
+
+
+def _mask_cursor_weight(frame_bgr: np.ndarray, cursor_tpl: np.ndarray | None, base_weight: np.ndarray) -> np.ndarray:
+    """定位当前帧里的鼠标指针，并在对应融合权重图上打出柔边空洞，防止鼠标印进底图。"""
+    if cursor_tpl is None:
+        return base_weight
+    res = cv2.matchTemplate(frame_bgr, cursor_tpl, cv2.TM_CCOEFF_NORMED)
+    _, max_val, _, max_loc = cv2.minMaxLoc(res)
+    if max_val < 0.55:
+        return base_weight
+    th, tw = cursor_tpl.shape[:2]
+    vh, vw = base_weight.shape[:2]
+    cx = max_loc[0] + tw // 2
+    cy = max_loc[1] + th // 2
+    # Punch a generous soft circular hole around the cursor
+    w_out = base_weight.copy()
+    r_inner = max(tw, th) * 0.72
+    r_outer = r_inner + 10.0
+    x1, y1 = max(0, int(cx - r_outer - 2)), max(0, int(cy - r_outer - 2))
+    x2, y2 = min(vw, int(cx + r_outer + 3)), min(vh, int(cy + r_outer + 3))
+    yy, xx = np.mgrid[y1:y2, x1:x2]
+    dist = np.hypot(xx - cx, yy - cy)
+    hole = np.clip((dist - r_inner) / (r_outer - r_inner), 0.0, 1.0).astype(np.float32)
+    w_out[y1:y2, x1:x2] *= hole
+    return w_out
+
+
 def make_tight_ui_mask(h: int, w: int) -> np.ndarray:
     """仅屏蔽游戏大地图界面的真实固定 HUD 按钮区域，尽量保留有效地图画幅。"""
     m = np.full((h, w), 255, dtype=np.uint8)
@@ -122,11 +189,13 @@ def build_labeled_map(
     candidate_island_frames: list[int] = []
     video_dark_samples: list[np.ndarray] = []
 
-    for fidx in range(0, total_frames, step):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, fidx)
+    # Sequential read is much faster than repeated random seeks on H.264 MP4
+    for fidx in range(0, total_frames):
         ok, frame = cap.read()
         if not ok:
             break
+        if fidx % step != 0:
+            continue
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         # Skip non-map gameplay frames (map screen is predominantly dark)
         if gray[ui_mask > 0].mean() > 62.0:
@@ -199,15 +268,23 @@ def build_labeled_map(
     clean_records.sort(key=lambda r: r[0])
     print(f"      第二阶段孤岛补齐 {recovered} 帧，合计可用帧 {len(clean_records)} 帧", flush=True)
 
-    # Select spatial keyframes (~80px movement spacing on 8800 canvas)
+    # Select spatial keyframes (~55px movement spacing on 8800 canvas for stronger median coverage)
     keyframes: list[tuple[int, float, float, float, int]] = []
     last_xy = None
     for rec in clean_records:
         fidx, sc, tx, ty, ninl = rec
-        if last_xy is None or math.hypot(tx - last_xy[0], ty - last_xy[1]) >= 75:
+        if last_xy is None or math.hypot(tx - last_xy[0], ty - last_xy[1]) >= 55:
             keyframes.append(rec)
             last_xy = (tx, ty)
-    print(f"[4/6] 精选 {len(keyframes)} 帧关键帧进行清晰度无损合成...", flush=True)
+
+    cursor_tpl = _extract_cursor_template(cap, total_frames, ui_mask)
+    if cursor_tpl is not None:
+        print(
+            f"[4/6] 自动提取鼠标指针模板 ({cursor_tpl.shape[1]}x{cursor_tpl.shape[0]})，精选 {len(keyframes)} 帧关键帧进行逐帧去鼠标 + 中值融合...",
+            flush=True,
+        )
+    else:
+        print(f"[4/6] 精选 {len(keyframes)} 帧关键帧进行像素级中值融合...", flush=True)
 
     # Harmonize dark ocean pixels of base_bgr to match video dark background
     if video_dark_samples:
@@ -232,9 +309,10 @@ def build_labeled_map(
     dist = cv2.distanceTransform(ui_mask, cv2.DIST_L2, 5)
     weight_f = np.clip(dist / 28.0, 0.0, 1.0).astype(np.float32)
 
-    sum_img = np.zeros((out_h, out_w, 3), dtype=np.float32)
-    sum_w = np.zeros((out_h, out_w), dtype=np.float32)
+    # First pass: compute stable coverage bbox and cache resized cursor-masked keyframes
     cov_mask = np.zeros((out_h, out_w), dtype=np.uint8)
+    placed_frames: list[tuple[int, int, int, int, np.ndarray, np.ndarray]] = []
+    cursor_masked_count = 0
 
     for fidx, sc, tx, ty, ninl in keyframes:
         cap.set(cv2.CAP_PROP_POS_FRAMES, fidx)
@@ -252,28 +330,24 @@ def build_labeled_map(
         if x2 <= x1 or y2 <= y1:
             continue
 
+        w_frame = _mask_cursor_weight(frame, cursor_tpl, weight_f)
+        if w_frame is not weight_f:
+            cursor_masked_count += 1
+
         f_rs = cv2.resize(frame, (fw, fh), interpolation=cv2.INTER_LINEAR)
-        w_rs = cv2.resize(weight_f, (fw, fh), interpolation=cv2.INTER_LINEAR)
+        w_rs = cv2.resize(w_frame, (fw, fh), interpolation=cv2.INTER_LINEAR)
+        w_cov_rs = cv2.resize(weight_f, (fw, fh), interpolation=cv2.INTER_LINEAR)
         sx1, sy1 = x1 - ix, y1 - iy
         sx2, sy2 = x2 - ix, y2 - iy
 
         sub_f = f_rs[sy1:sy2, sx1:sx2]
         sub_w = w_rs[sy1:sy2, sx1:sx2]
-        w_pow = sub_w ** 2.2
-        sum_img[y1:y2, x1:x2] += sub_f.astype(np.float32) * w_pow[:, :, None]
-        sum_w[y1:y2, x1:x2] += w_pow
-        cov_mask[y1:y2, x1:x2] = np.maximum(cov_mask[y1:y2, x1:x2], (sub_w > 0.15).astype(np.uint8) * 255)
+        sub_cov = w_cov_rs[sy1:sy2, sx1:sx2]
+        cov_mask[y1:y2, x1:x2] = np.maximum(cov_mask[y1:y2, x1:x2], (sub_cov > 0.15).astype(np.uint8) * 255)
+        placed_frames.append((x1, y1, x2, y2, sub_f, sub_w))
 
     cap.release()
-
-    # Smooth feather blend between covered video pixels and harmonized base map
-    alpha = np.clip(sum_w / 0.25, 0.0, 1.0)
-    covered = sum_w > 1e-4
-    video_avg = np.zeros_like(canvas, dtype=np.float32)
-    video_avg[covered] = sum_img[covered] / sum_w[covered, None]
-    blended = np.clip(
-        video_avg * alpha[:, :, None] + canvas.astype(np.float32) * (1.0 - alpha[:, :, None]), 0, 255
-    ).astype(np.uint8)
+    print(f"      已自动屏蔽 {cursor_masked_count}/{len(placed_frames)} 帧内的鼠标指针，开始分条带中值合成...", flush=True)
 
     # Determine tight crop around covered city + islands (including south island)
     nz_cov = np.where(cov_mask > 0)
@@ -282,9 +356,98 @@ def build_labeled_map(
     vy1 = max(0, int(nz_cov[0].min()) - pad)
     vx2 = min(out_w, int(nz_cov[1].max()) + pad)
     vy2 = min(out_h, int(nz_cov[0].max()) + pad)
+    ch, cw = vy2 - vy1, vx2 - vx1
 
-    cropped = blended[vy1:vy2, vx1:vx2]
-    ch, cw = cropped.shape[:2]
+    # Strip-based per-pixel temporal median blending to eliminate moving cursors & edge HUD indicators
+    cropped = canvas[vy1:vy2, vx1:vx2].copy()
+    strip_h = 512
+    for sy_local in range(0, ch, strip_h):
+        ey_local = min(ch, sy_local + strip_h)
+        gy1, gy2 = vy1 + sy_local, vy1 + ey_local
+        sh = ey_local - sy_local
+
+        # Gather overlapping frames for this horizontal strip
+        strip_items: list[tuple[int, int, int, int, np.ndarray, np.ndarray]] = []
+        for fx1, fy1, fx2, fy2, sub_f, sub_w in placed_frames:
+            oy1, oy2 = max(gy1, fy1), min(gy2, fy2)
+            ox1, ox2 = max(vx1, fx1), min(vx2, fx2)
+            if oy2 <= oy1 or ox2 <= ox1:
+                continue
+            strip_items.append(
+                (
+                    ox1 - vx1,
+                    oy1 - gy1,
+                    ox2 - vx1,
+                    oy2 - gy1,
+                    sub_f[oy1 - fy1 : oy2 - fy1, ox1 - fx1 : ox2 - fx1],
+                    sub_w[oy1 - fy1 : oy2 - fy1, ox1 - fx1 : ox2 - fx1],
+                )
+            )
+        if not strip_items:
+            continue
+
+        # Count valid samples per pixel (where weight > 0.20)
+        count_map = np.zeros((sh, cw), dtype=np.int16)
+        max_w_map = np.zeros((sh, cw), dtype=np.float32)
+        for lx1, ly1, lx2, ly2, _, sw in strip_items:
+            valid = sw > 0.20
+            count_map[ly1:ly2, lx1:lx2] += valid.astype(np.int16)
+            max_w_map[ly1:ly2, lx1:lx2] = np.maximum(max_w_map[ly1:ly2, lx1:lx2], sw)
+
+        max_k = int(count_map.max())
+        if max_k == 0:
+            continue
+
+        # Cap depth per pixel to 15 samples (spread evenly if more) for bounded RAM & fast median
+        cap_k = min(max_k, 15)
+        stack = np.full((cap_k, sh, cw, 3), np.nan, dtype=np.float32)
+        fill_idx = np.zeros((sh, cw), dtype=np.int16)
+        for lx1, ly1, lx2, ly2, sf, sw in strip_items:
+            valid = (sw > 0.20) & (fill_idx[ly1:ly2, lx1:lx2] < cap_k)
+            if not np.any(valid):
+                continue
+            ys_v, xs_v = np.where(valid)
+            slots = fill_idx[ly1:ly2, lx1:lx2][ys_v, xs_v]
+            stack[slots, ly1 + ys_v, lx1 + xs_v, :] = sf[ys_v, xs_v, :].astype(np.float32)
+            fill_idx[ly1:ly2, lx1:lx2][ys_v, xs_v] = slots + 1
+
+        # Compute per-pixel clean color:
+        # - >=3 valid frames: exact nanmedian (eliminates any outlier cursor / edge player arrow!)
+        # - ==2 valid frames: if large brightness jump (>22), pick darker pixel to reject bright transient HUD; else average
+        # - ==1 valid frame: take the single frame pixel directly
+        video_strip = cropped[sy_local:ey_local, :].astype(np.float32)
+        m1 = fill_idx == 1
+        if np.any(m1):
+            video_strip[m1] = stack[0][m1]
+
+        m2 = fill_idx == 2
+        if np.any(m2):
+            p0 = stack[0][m2]
+            p1 = stack[1][m2]
+            l0 = p0[:, 0] * 0.114 + p0[:, 1] * 0.587 + p0[:, 2] * 0.299
+            l1 = p1[:, 0] * 0.114 + p1[:, 1] * 0.587 + p1[:, 2] * 0.299
+            diff_l = np.abs(l0 - l1)
+            avg2 = 0.5 * (p0 + p1)
+            darker = np.where((l0 <= l1)[:, None], p0, p1)
+            video_strip[m2] = np.where((diff_l > 22.0)[:, None], darker, avg2)
+
+        # Fast exact median grouped by sample count k (avoids slow Python-loop nanmedian)
+        for k in range(3, cap_k + 1):
+            mk = fill_idx == k
+            if not np.any(mk):
+                continue
+            vals = stack[:k, mk, :]
+            mid = k // 2
+            if k % 2 == 1:
+                video_strip[mk] = np.partition(vals, mid, axis=0)[mid]
+            else:
+                part = np.partition(vals, (mid - 1, mid), axis=0)
+                video_strip[mk] = 0.5 * (part[mid - 1] + part[mid])
+
+        alpha = np.clip(max_w_map / 0.55, 0.0, 1.0)
+        base_strip = cropped[sy_local:ey_local, :].astype(np.float32)
+        blended_strip = video_strip * alpha[:, :, None] + base_strip * (1.0 - alpha[:, :, None])
+        cropped[sy_local:ey_local, :] = np.clip(blended_strip, 0, 255).astype(np.uint8)
 
     # Cap max dimension to keep static WebP crisp & fast (<2.5 MB)
     final_scale = min(1.0, float(max_dim) / float(max(cw, ch)))

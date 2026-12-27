@@ -2,14 +2,14 @@
   "mapId": "hethereau_v1",
   "image": "assets/map/hethereau_map.webp",
   "width": 4600,
-  "height": 3679,
-  "fileSizeKB": 309.8,
+  "height": 3674,
+  "fileSizeKB": 320.6,
   "metersPerMapWidth": 3500.0,
   "defaultFocusBox": {
-    "x1": 0.2017,
-    "y1": 0.0825,
-    "x2": 0.7502,
-    "y2": 0.7239
+    "x1": 0.2015,
+    "y1": 0.0821,
+    "x2": 0.7467,
+    "y2": 0.7202
   },
   "alignedFrames": 172,
   "recoveredIslandFrames": 15

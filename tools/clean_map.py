@@ -56,96 +56,113 @@ def clean_hethereau_map(
     map_rgb = np.array(Image.open(map_path).convert("RGB"))
     map_bgr = cv2.cvtColor(map_rgb, cv2.COLOR_RGB2BGR)
     h, w = map_bgr.shape[:2]
-    if (w, h) != (4600, 3679):
-        raise ValueError(f"当前精修坐标针对 4600x3679 生产底图标定，实际尺寸为 {w}x{h}")
+    if w != 4600 or not (3600 <= h <= 3750):
+        raise ValueError(f"当前精修坐标针对宽 4600 生产底图标定，实际尺寸为 {w}x{h}")
 
     base_rgb = np.array(Image.open(base_map_path).convert("RGB"))
     base_bgr = cv2.cvtColor(base_rgb, cv2.COLOR_RGB2BGR)
     M = _align_base_to_map(base_bgr, map_bgr)
 
-    # 1. Remove green quest reminder marker (center ~(1272.5, 1368)) and restore road + overlapping permanent icons
-    tpl_tower = map_bgr[1330:1352, 1239:1264]
-    tpl_house = map_bgr[1331:1351, 1280:1303]
-    score_t, loc_t = _find_twin(map_bgr, tpl_tower, 1239, 1330)
-    score_h, loc_h = _find_twin(map_bgr, tpl_house, 1280, 1331)
-
-    px1, py1, px2, py2 = 1150, 1240, 1400, 1490
-    M_local = M.copy()
-    M_local[0, 2] -= px1
-    M_local[1, 2] -= py1
-    base_patch = cv2.warpAffine(base_bgr, M_local, (px2 - px1, py2 - py1), flags=cv2.INTER_AREA)
-    map_patch = map_bgr[py1:py2, px1:px2].copy()
-
-    yy, xx = np.mgrid[0 : (py2 - py1), 0 : (px2 - px1)]
-    cx_l, cy_l = 1272.5 - px1, 1368.0 - py1
-    dist_g0 = np.hypot(xx - cx_l, yy - cy_l)
-    patch_hsv = cv2.cvtColor(map_patch, cv2.COLOR_BGR2HSV)
-    ref_ring = (dist_g0 > 46) & (dist_g0 < 95) & (patch_hsv[:, :, 1] < 35)
-
-    base_toned = base_patch.astype(np.float32)
-    for c in range(3):
-        a, b = np.polyfit(base_toned[:, :, c][ref_ring], map_patch[:, :, c].astype(np.float32)[ref_ring], 1)
-        base_toned[:, :, c] = np.clip(base_toned[:, :, c] * a + b, 0, 255)
-    base_toned = base_toned.astype(np.uint8)
-
-    in_g0_soft = np.clip((41.5 - dist_g0) / 3.0, 0.0, 1.0)
-    fixed_patch = np.clip(
-        base_toned.astype(np.float32) * in_g0_soft[:, :, None] + map_patch.astype(np.float32) * (1.0 - in_g0_soft[:, :, None]),
-        0,
-        255,
-    ).astype(np.uint8)
-
-    def stamp_twin(src_x: int, src_y: int, dst_x: int, dst_y: int, bw: int, bh: int, radius_clip: float) -> None:
-        src = map_bgr[src_y : src_y + bh, src_x : src_x + bw]
-        hsv_s = cv2.cvtColor(src, cv2.COLOR_BGR2HSV)
-        fg = ((hsv_s[:, :, 2] > 68) | ((hsv_s[:, :, 1] > 42) & (hsv_s[:, :, 2] > 38))).astype(np.float32)
-        sy, sx = np.mgrid[0:bh, 0:bw]
-        fg *= (np.hypot(sx - bw / 2.0, sy - bh / 2.0) <= radius_clip).astype(np.float32)
-        fg = cv2.dilate(fg, np.ones((3, 3), np.uint8), iterations=1)
-        fg = cv2.GaussianBlur(fg, (3, 3), 0.7)
-        lx, ly = dst_x - px1, dst_y - py1
-        dst_roi = fixed_patch[ly : ly + bh, lx : lx + bw].astype(np.float32)
-        blended = src.astype(np.float32) * fg[:, :, None] + dst_roi * (1.0 - fg[:, :, None])
-        fixed_patch[ly : ly + bh, lx : lx + bw] = np.clip(blended, 0, 255).astype(np.uint8)
-
-    if score_t > 0.65:
-        stamp_twin(loc_t[0] - 5, loc_t[1] - 4, 1239 - 5, 1330 - 4, 35, 35, 16.5)
-    if score_h > 0.65:
-        stamp_twin(loc_h[0] - 8, loc_h[1] - 2, 1280 - 8, 1331 - 2, 33, 25, 16.0)
+    # Auto-detect exact pixel offset relative to reference 4600x3679 layout via G0 green quest ring
+    hsv_full = cv2.cvtColor(map_bgr, cv2.COLOR_BGR2HSV)
+    gmask = ((hsv_full[:, :, 0] >= 38) & (hsv_full[:, :, 0] <= 85) & (hsv_full[:, :, 1] >= 80) & (hsv_full[:, :, 2] >= 70)).astype(np.uint8) * 255
+    n_g, _, stats_g, _ = cv2.connectedComponentsWithStats(gmask)
+    dx, dy = 0, h - 3679
+    best_g_area = 0
+    for i in range(1, n_g):
+        gx, gy, gbw, gbh, area = stats_g[i]
+        if area > best_g_area and area >= 800 and 50 <= gbw <= 90 and 50 <= gbh <= 90:
+            best_g_area = int(area)
+            dx = int(gx) - 1236
+            dy = int(gy) - 1331
 
     cleaned = map_bgr.copy()
-    cleaned[py1:py2, px1:px2] = fixed_patch
+
+    # 1. Remove green quest reminder marker (idempotent: skip if already cleaned)
+    if best_g_area > 0:
+        tpl_tower = map_bgr[1330 + dy : 1352 + dy, 1239 + dx : 1264 + dx]
+        tpl_house = map_bgr[1331 + dy : 1351 + dy, 1280 + dx : 1303 + dx]
+        score_t, loc_t = _find_twin(map_bgr, tpl_tower, 1239 + dx, 1330 + dy)
+        score_h, loc_h = _find_twin(map_bgr, tpl_house, 1280 + dx, 1331 + dy)
+
+        px1, py1, px2, py2 = 1150 + dx, 1240 + dy, 1400 + dx, 1490 + dy
+        M_local = M.copy()
+        M_local[0, 2] -= px1
+        M_local[1, 2] -= py1
+        base_patch = cv2.warpAffine(base_bgr, M_local, (px2 - px1, py2 - py1), flags=cv2.INTER_AREA)
+        map_patch = map_bgr[py1:py2, px1:px2].copy()
+
+        yy, xx = np.mgrid[0 : (py2 - py1), 0 : (px2 - px1)]
+        cx_l, cy_l = 1272.5 + dx - px1, 1368.0 + dy - py1
+        dist_g0 = np.hypot(xx - cx_l, yy - cy_l)
+        patch_hsv = cv2.cvtColor(map_patch, cv2.COLOR_BGR2HSV)
+        ref_ring = (dist_g0 > 46) & (dist_g0 < 95) & (patch_hsv[:, :, 1] < 35)
+
+        base_toned = base_patch.astype(np.float32)
+        for c in range(3):
+            a, b = np.polyfit(base_toned[:, :, c][ref_ring], map_patch[:, :, c].astype(np.float32)[ref_ring], 1)
+            base_toned[:, :, c] = np.clip(base_toned[:, :, c] * a + b, 0, 255)
+        base_toned = base_toned.astype(np.uint8)
+
+        in_g0_soft = np.clip((41.5 - dist_g0) / 3.0, 0.0, 1.0)
+        fixed_patch = np.clip(
+            base_toned.astype(np.float32) * in_g0_soft[:, :, None] + map_patch.astype(np.float32) * (1.0 - in_g0_soft[:, :, None]),
+            0,
+            255,
+        ).astype(np.uint8)
+
+        def stamp_twin(src_x: int, src_y: int, dst_x: int, dst_y: int, bw: int, bh: int, radius_clip: float) -> None:
+            src = map_bgr[src_y : src_y + bh, src_x : src_x + bw]
+            hsv_s = cv2.cvtColor(src, cv2.COLOR_BGR2HSV)
+            fg = ((hsv_s[:, :, 2] > 68) | ((hsv_s[:, :, 1] > 42) & (hsv_s[:, :, 2] > 38))).astype(np.float32)
+            sy, sx = np.mgrid[0:bh, 0:bw]
+            fg *= (np.hypot(sx - bw / 2.0, sy - bh / 2.0) <= radius_clip).astype(np.float32)
+            fg = cv2.dilate(fg, np.ones((3, 3), np.uint8), iterations=1)
+            fg = cv2.GaussianBlur(fg, (3, 3), 0.7)
+            lx, ly = dst_x - px1, dst_y - py1
+            dst_roi = fixed_patch[ly : ly + bh, lx : lx + bw].astype(np.float32)
+            blended = src.astype(np.float32) * fg[:, :, None] + dst_roi * (1.0 - fg[:, :, None])
+            fixed_patch[ly : ly + bh, lx : lx + bw] = np.clip(blended, 0, 255).astype(np.uint8)
+
+        if score_t > 0.65:
+            stamp_twin(loc_t[0] - 5, loc_t[1] - 4, 1239 + dx - 5, 1330 + dy - 4, 35, 35, 16.5)
+        if score_h > 0.65:
+            stamp_twin(loc_h[0] - 8, loc_h[1] - 2, 1280 + dx - 8, 1331 + dy - 2, 33, 25, 16.0)
+
+        cleaned[py1:py2, px1:px2] = fixed_patch
 
     # 2. Remove western dusk-zone roads (雕羽岭盘山公路 + 洋葱头路) cleanly with deep sea color
-    sea_bgr = np.median(cleaned[2200:2600, 450:750].reshape(-1, 3), axis=0)
+    sea_bgr = np.median(cleaned[2200 + dy : 2600 + dy, 450 + dx : 750 + dx].reshape(-1, 3), axis=0)
     dusk_poly = np.array(
         [
             [0, 0],
-            [1750, 0],
-            [1680, 120],
-            [1465, 180],
-            [1445, 320],
-            [1390, 620],
-            [1290, 950],
-            [1110, 1145],
-            [945, 1285],
-            [934, 1344],
-            [982, 1445],
-            [1035, 1550],
-            [1086, 1636],
-            [1146, 1656],
-            [1160, 1672],
-            [1112, 1706],
-            [1030, 1738],
-            [970, 1770],
-            [915, 1835],
-            [650, 1885],
-            [0, 1885],
+            [1750 + dx, 0],
+            [1680 + dx, 120 + dy],
+            [1465 + dx, 180 + dy],
+            [1445 + dx, 320 + dy],
+            [1390 + dx, 620 + dy],
+            [1290 + dx, 950 + dy],
+            [1110 + dx, 1145 + dy],
+            [945 + dx, 1285 + dy],
+            [934 + dx, 1344 + dy],
+            [982 + dx, 1445 + dy],
+            [1035 + dx, 1550 + dy],
+            [1086 + dx, 1636 + dy],
+            [1146 + dx, 1656 + dy],
+            [1160 + dx, 1672 + dy],
+            [1112 + dx, 1706 + dy],
+            [1030 + dx, 1738 + dy],
+            [970 + dx, 1770 + dy],
+            [915 + dx, 1835 + dy],
+            [650 + dx, 1885 + dy],
+            [0, 1885 + dy],
         ],
         dtype=np.int32,
     )
     dusk_mask = np.zeros((h, w), dtype=np.uint8)
     cv2.fillPoly(dusk_mask, [dusk_poly], 255)
+    # Also remove lone single-frame off-screen player direction indicator in empty southeast sea (~3958, 2659)
+    cv2.circle(dusk_mask, (3958 + dx, 2664 + dy), 58, 255, -1)
     dusk_alpha = cv2.GaussianBlur(dusk_mask.astype(np.float32) / 255.0, (21, 21), 5.0)
     sea_layer = np.empty_like(cleaned, dtype=np.float32)
     sea_layer[:, :] = sea_bgr
