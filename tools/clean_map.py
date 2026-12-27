@@ -131,9 +131,16 @@ def clean_hethereau_map(
 
         cleaned[py1:py2, px1:px2] = fixed_patch
 
-    # 2. Remove user custom white thumbtack pins using tone-matched base_map restoration
-    # Reference centers on 4600x3679 layout: (1600, 652) and (2170, 404)
-    for pin_cx, pin_cy in [(1600 + dx, 652 + dy), (2170 + dx, 404 + dy)]:
+    # 2. Remove user custom pins, key icon, and live player position arrow via tone-matched base_map restoration
+    # Each entry: (ref_cx_4600x3679, ref_cy_4600x3679, rx, ry)
+    point_patches = [
+        (1600, 652, 18.0, 23.0),  # custom white thumbtack #1 (west of 摇曳镇)
+        (2170, 404, 18.0, 23.0),  # custom white thumbtack #2 (north of 水菱湖)
+        (2770, 842, 22.0, 22.0),  # white key icon (小钥匙)
+        (2491, 732, 17.5, 14.5),  # live yellow player arrow (safely above blue garage icon)
+    ]
+    for ref_cx, ref_cy, rx, ry in point_patches:
+        pin_cx, pin_cy = ref_cx + dx, ref_cy + dy
         pad = 60
         bx1, by1 = max(0, pin_cx - pad), max(0, pin_cy - pad)
         bx2, by2 = min(w, pin_cx + pad), min(h, pin_cy + pad)
@@ -143,9 +150,9 @@ def clean_hethereau_map(
         b_patch = cv2.warpAffine(base_bgr, M_pin, (bx2 - bx1, by2 - by1), flags=cv2.INTER_AREA)
         m_patch = cleaned[by1:by2, bx1:bx2].copy()
         py_g, px_g = np.mgrid[0 : (by2 - by1), 0 : (bx2 - bx1)]
-        dist_p = np.hypot((px_g - (pin_cx - bx1)) / 18.0, (py_g - (pin_cy - by1)) / 23.0)
+        dist_p = np.hypot((px_g - (pin_cx - bx1)) / rx, (py_g - (pin_cy - by1)) / ry)
         p_hsv = cv2.cvtColor(m_patch, cv2.COLOR_BGR2HSV)
-        p_ref = (dist_p > 1.35) & (dist_p < 2.6) & (p_hsv[:, :, 1] < 35)
+        p_ref = (dist_p > 1.35) & (dist_p < 2.8) & (p_hsv[:, :, 1] < 35)
         b_toned = b_patch.astype(np.float32)
         if p_ref.sum() > 30:
             for c in range(3):
@@ -157,6 +164,10 @@ def clean_hethereau_map(
                 else:
                     b_toned[:, :, c] = np.clip(b_toned[:, :, c] + (dst_v.mean() - src_v.mean()), 0, 255)
         alpha_p = np.clip((1.12 - dist_p) / 0.22, 0.0, 1.0)
+        # Protect adjacent saturated permanent icons (e.g. blue garage below player arrow)
+        if ref_cx == 2491 and ref_cy == 732:
+            is_blue_garage = (p_hsv[:, :, 0] >= 90) & (p_hsv[:, :, 0] <= 130) & (p_hsv[:, :, 1] >= 60)
+            alpha_p[is_blue_garage] = 0.0
         cleaned[by1:by2, bx1:bx2] = np.clip(
             b_toned * alpha_p[:, :, None] + m_patch.astype(np.float32) * (1.0 - alpha_p[:, :, None]),
             0,
