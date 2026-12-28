@@ -664,6 +664,26 @@
         "双层全景",
         "整人"
       ]
+    },
+    {
+      "id": "spot_iris_bridge_01",
+      "title": "鸢尾大桥西端樱花铁道隧道口",
+      "district": "海特洛西岸 · 鸢尾大桥",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228133008.webp",
+      "x": 0.4147,
+      "y": 0.4281,
+      "northOffsetDeg": 349.1,
+      "minPitchDeg": -26.9,
+      "maxPitchDeg": 27.0,
+      "hint": "落满粉色花瓣的南北向樱花铁道，正北轨道从头顶横跨的大桥下穿过并直入山体隧道，西侧是菱形石砖高挡墙与满坡樱花（绿墙坡方向），东侧铁丝网内是深灰砖楼与红砖垛",
+      "difficulty": "normal",
+      "tags": [
+        "鸢尾大桥",
+        "樱花铁道",
+        "隧道口",
+        "菱形石墙"
+      ]
     }
   ]
 }
