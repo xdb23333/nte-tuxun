@@ -1,0 +1,25 @@
+{
+  "image": "vid_20261228131351.webp",
+  "mode": "spherical_ba",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 398.2,
+  "sourceCount": 14,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedFocalPx": 820.0,
+  "estimatedHFOVDeg": 98.2,
+  "estimatedVFOVDeg": 65.9,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 529,
+  "validBottomPx": 1212,
+  "maxPitchDeg": 43.5,
+  "minPitchDeg": -16.5,
+  "wrapSeamMeanDiff": 2.33,
+  "medianReprojErrDeg": 1.886,
+  "sourceVideo": "2026-12-28 13-13-51.mp4"
+}

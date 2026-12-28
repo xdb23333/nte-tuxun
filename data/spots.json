@@ -605,6 +605,25 @@
         "百叶窗",
         "整人"
       ]
+    },
+    {
+      "id": "spot_cyrene_plaza_01",
+      "title": "库勒涅步行街「酷辣辣」红环圆亭平台",
+      "district": "海特洛主城区 · 库勒涅步行街",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228131351.webp",
+      "x": 0.5134,
+      "y": 0.3335,
+      "northOffsetDeg": 352.6,
+      "minPitchDeg": -16.5,
+      "maxPitchDeg": 43.5,
+      "hint": "步行街二层平台，一侧是巨幅红辣椒「酷辣辣 / 酷霸快送 NEVER LATE」弧形广告墙，正对面是发光白格门头与红色霓虹灯环的兔耳圆亭（内有旋转吧台），缝隙外可见红砖楼与彩色竖排店招",
+      "difficulty": "normal",
+      "tags": [
+        "库勒涅步行街",
+        "酷辣辣",
+        "红环圆亭"
+      ]
     }
   ]
 }
