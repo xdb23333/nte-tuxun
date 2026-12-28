@@ -545,6 +545,26 @@
         "罗盘推理",
         "整人"
       ]
+    },
+    {
+      "id": "spot_yuanmupo_rail_01",
+      "title": "愿木坡东南临海铁道隧道口",
+      "district": "海特洛主城区 · 愿木坡东南",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228125545.webp",
+      "x": 0.6314,
+      "y": 0.4004,
+      "northOffsetDeg": 352.7,
+      "minPitchDeg": -23.0,
+      "maxPitchDeg": 38.4,
+      "hint": "站在愿木坡东南悬崖脚下的临海铁道轨枕上，南北两端都是拱形铁道隧道口，头顶横跨宏伟的弯曲跨海高架桥，隔海东望就是乐园岛摩天轮、飞艇、热气球与樱花海岸天际线",
+      "difficulty": "easy",
+      "tags": [
+        "临海铁道",
+        "乐园岛海景",
+        "高架桥",
+        "双层全景"
+      ]
     }
   ]
 }
