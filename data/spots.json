@@ -335,6 +335,25 @@
         "海景夜景",
         "地标"
       ]
+    },
+    {
+      "id": "spot_z42_park_01",
+      "title": "水梨子大道西侧公园喷泉广场",
+      "district": "海特洛主城区 · Z42环海公路北侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228100348.webp",
+      "x": 0.3044,
+      "y": 0.4486,
+      "northOffsetDeg": 293.0,
+      "minPitchDeg": -23.1,
+      "maxPitchDeg": 23.4,
+      "hint": "城市街心公园内的复古雕花喷泉与红砖灰石步道，草坪边开满蓝色绣球花，正北高楼顶可见蓝底「超」字招牌，西北远方隐约露出雪山",
+      "difficulty": "normal",
+      "tags": [
+        "公园",
+        "喷泉",
+        "绣球花"
+      ]
     }
   ]
 }
