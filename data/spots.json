@@ -585,6 +585,26 @@
         "库勒涅步行街",
         "过街天桥"
       ]
+    },
+    {
+      "id": "spot_cyrene_diner_01",
+      "title": "库勒涅步行街复古家庭餐厅室内",
+      "district": "海特洛主城区 · 库勒涅步行街",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228131115.webp",
+      "x": 0.5142,
+      "y": 0.338,
+      "northOffsetDeg": 342.9,
+      "minPitchDeg": -32.9,
+      "maxPitchDeg": 28.7,
+      "hint": "全室内暖光复古家庭餐厅，有棋盘格地砖、皮革卡座、红砖挂画墙与「DRINK BAR / CASHIER」灯字，关键破局线索藏在半掩的百叶窗外——透过窗缝可见步行街外墙与红色店铺标志（对应大地图库勒涅步行街的红色餐饮图标）",
+      "difficulty": "troll",
+      "tags": [
+        "复古餐厅",
+        "室内",
+        "百叶窗",
+        "整人"
+      ]
     }
   ]
 }
