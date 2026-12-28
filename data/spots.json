@@ -411,6 +411,25 @@
         "索雷伊路",
         "广场"
       ]
+    },
+    {
+      "id": "spot_sorei_se_01",
+      "title": "索雷伊路高架铁道急弯轨枕",
+      "district": "海特洛主城区 · 索雷伊路东南",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228115059.webp",
+      "x": 0.593,
+      "y": 0.2605,
+      "northOffsetDeg": 349.8,
+      "minPitchDeg": -23.2,
+      "maxPitchDeg": 22.3,
+      "hint": "身处高空弯曲铁道轨枕之上，轨道自正西折向东北；正北大道旁挂着醒目的红色 PINK·PAWS·BANK 竖牌并远望雪山，正西天际线可见红电高楼",
+      "difficulty": "normal",
+      "tags": [
+        "高架铁道",
+        "铁道弯道",
+        "索雷伊路"
+      ]
     }
   ]
 }
