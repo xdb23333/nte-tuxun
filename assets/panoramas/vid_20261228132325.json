@@ -1,0 +1,25 @@
+{
+  "image": "vid_20261228132325.webp",
+  "mode": "dual_ring_3d",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 380.1,
+  "sourceCount": 24,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedFocalPx": 920.0,
+  "estimatedHFOVDeg": 91.7,
+  "estimatedVFOVDeg": 60.0,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 610,
+  "validBottomPx": 1233,
+  "maxPitchDeg": 36.4,
+  "minPitchDeg": -18.4,
+  "wrapSeamMeanDiff": 13.47,
+  "medianReprojErrDeg": 0.803,
+  "sourceVideo": "2026-12-28 13-23-25.mp4"
+}
