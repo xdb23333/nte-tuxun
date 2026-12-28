@@ -81,10 +81,10 @@ export function formatDistanceMeters(distance, metersPerMapWidth = 3500) {
 export function computeGrade(totalScore, maxTotalScore) {
   const ratio = maxTotalScore > 0 ? totalScore / maxTotalScore : 0;
   if (ratio >= 0.9) return { grade: 'S', label: '海特洛活地图' };
-  if (ratio >= 0.75) return { grade: 'A', label: '资深异象猎人' };
+  if (ratio >= 0.75) return { grade: 'A', label: '资深异象街溜子' };
   if (ratio >= 0.52) return { grade: 'B', label: '街头巡游熟客' };
   if (ratio >= 0.28) return { grade: 'C', label: '刚领证的新人' };
-  return { grade: 'D', label: '迷失在海特洛' };
+  return { grade: 'D', label: '迷失在薄暮区' };
 }
 
 /**

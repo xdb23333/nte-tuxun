@@ -74,7 +74,7 @@
       <div class="brand-pill">异环街溜子之战 · 360° HETHEREAU</div>
       <h1 class="start-title">异环街溜子之战·海特洛市</h1>
       <p class="start-desc">
-        置身海特洛市 360° 实景街区，借助招牌、天际线、道路与校准罗盘推理你的真实位置，在高清大地图上精准插旗。单轮满分 5,000 分，5 轮角逐「海特洛活地图」！
+        玩家自制的《异环》海特洛市 360° 真全景图寻小游戏！自由拖拽环顾街景、靠招牌 / 天际线 / 校准罗盘在大地图精准插旗，5 轮角逐「海特洛活地图」～
       </p>
 
       <div class="stat-grid">
@@ -145,7 +145,10 @@
 
       <div class="start-cta-row">
         <button class="btn btn-primary btn-lg" id="btnStartGame" disabled>正在加载海特洛地图与题库...</button>
-        <button class="btn btn-secondary-cta" id="btnOpenPackBuilder" type="button" disabled>⚔️ 自选 5 题生成挑战链接</button>
+        <div class="start-secondary-grid">
+          <button class="btn btn-secondary-cta" id="btnOpenPackBuilder" type="button" disabled>⚔️ 自选 5 题生成挑战链</button>
+          <button class="btn btn-secondary-cta" id="btnOpenContribute" type="button">📸 投稿点位 / 4K 画质重拍</button>
+        </div>
       </div>
 
       <div class="start-footer">
@@ -184,6 +187,9 @@
           <div class="credit-row hidden" id="resSpotCredit"></div>
           <div style="margin-top: 8px; color: #cbd5e1;" id="resSpotHint"></div>
           <div class="tag-list" id="resSpotTags"></div>
+          <div class="remake-row">
+            <button class="btn-link" id="btnClaimRemake" type="button">✨ 有高配显卡？认领本题 4K 画质重拍 →</button>
+          </div>
         </div>
 
         <div class="side-actions">
@@ -249,6 +255,68 @@
         <div class="pack-footer-actions">
           <button class="btn btn-sm" id="btnPackClear" type="button">清空</button>
           <button class="btn btn-primary" id="btnPackCopyLink" type="button" disabled>复制挑战链接</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 投稿新点位 / 4K 画质重拍引导弹窗 -->
+  <div class="overlay hidden" id="contributeOverlay">
+    <div class="contribute-card">
+      <div class="pack-head">
+        <div>
+          <div class="brand-pill">📸 玩家共创 · 新点位 &amp; 4K 画质重拍</div>
+          <h2 class="pack-title">投喂你的海特洛宝藏角落（或帮笔记本作者升级画质！）</h2>
+        </div>
+        <button class="btn btn-sm" id="btnCloseContribute" type="button">关闭</button>
+      </div>
+
+      <p class="contribute-intro">
+        首批题库是作者用笔记本电脑实拍的，非常欢迎高配显卡大佬来拍 2K/4K 极致光影全景，也欢迎各路老六投喂阴间整人角落——新题将走防剧透盲审，让作者本人也能被大家反向拷打！
+      </p>
+
+      <div class="notice-banner challenge-banner hidden" id="contribTargetBanner">
+        <div id="contribTargetText"></div>
+        <button class="btn btn-sm" id="btnClearContribTarget" type="button">改为投新题</button>
+      </div>
+
+      <div class="guide-steps">
+        <div class="guide-step">
+          <span class="step-num">1</span>
+          <div>
+            <strong>隐藏游戏 UI</strong>
+            <p>到点位后进入拍照模式或隐藏 HUD，尽量避开行人与车辆挡镜头。</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <span class="step-num">2</span>
+          <div>
+            <strong>原地录 8～12 秒 360° 环拍（或拍一圈原图）</strong>
+            <p>用 N 卡 <code>Alt+F9</code> / Win 自带 <code>Win+Alt+R</code> / OBS，原地水平匀速顺时针转完整整一圈（下沉广场或夹巷可抬头多补一圈）。</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <span class="step-num">3</span>
+          <div>
+            <strong>顺手截一张带黄箭头的大地图</strong>
+            <p>不用自己算坐标或量正北方向！截一张包含附近路名和黄色玩家箭头的地图截图，自动化脚本会精准识别位置与朝向。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="privacy-box">
+        <strong>🛡️ 隐私与署名承诺</strong>
+        <ul>
+          <li>处理管线会自动裁除画面底部边栏与系统鼠标，<strong>绝不公开你的游戏 UID 或隐私路径</strong>；</li>
+          <li>入选新题在结算页挂 <strong>「📸 出题：@你的B站昵称」</strong>；高画质重拍老题保留原发现者，为你挂 <strong>「✨ 4K 超清重拍」双署名徽章</strong>！</li>
+          <li>网页端「拖入视频本地自动抽帧直传」功能正在路上，现阶段欢迎先复制下方投稿模板发 B 站私信 / GitHub Issue～</li>
+        </ul>
+      </div>
+
+      <div class="pack-footer">
+        <a class="btn btn-sm" href="https://github.com/xdb23333/nte-tuxun/issues" target="_blank" rel="noopener noreferrer">前往 GitHub 仓库 →</a>
+        <div class="pack-footer-actions">
+          <button class="btn btn-primary" id="btnCopyContribTpl" type="button">📋 一键复制投稿信息模板</button>
         </div>
       </div>
     </div>

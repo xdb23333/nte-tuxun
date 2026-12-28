@@ -82,6 +82,7 @@ const dom = {
   poolNotice: document.getElementById('poolNotice'),
   btnStartGame: document.getElementById('btnStartGame'),
   btnOpenPackBuilder: document.getElementById('btnOpenPackBuilder'),
+  btnOpenContribute: document.getElementById('btnOpenContribute'),
   roundResultOverlay: document.getElementById('roundResultOverlay'),
   resultMapCanvas: document.getElementById('resultMapCanvas'),
   resRoundBadge: document.getElementById('resRoundBadge'),
@@ -93,6 +94,7 @@ const dom = {
   resSpotCredit: document.getElementById('resSpotCredit'),
   resSpotHint: document.getElementById('resSpotHint'),
   resSpotTags: document.getElementById('resSpotTags'),
+  btnClaimRemake: document.getElementById('btnClaimRemake'),
   btnNextRound: document.getElementById('btnNextRound'),
   summaryOverlay: document.getElementById('summaryOverlay'),
   summaryMapCanvas: document.getElementById('summaryMapCanvas'),
@@ -116,6 +118,12 @@ const dom = {
   packSelectedInfo: document.getElementById('packSelectedInfo'),
   btnPackClear: document.getElementById('btnPackClear'),
   btnPackCopyLink: document.getElementById('btnPackCopyLink'),
+  contributeOverlay: document.getElementById('contributeOverlay'),
+  btnCloseContribute: document.getElementById('btnCloseContribute'),
+  contribTargetBanner: document.getElementById('contribTargetBanner'),
+  contribTargetText: document.getElementById('contribTargetText'),
+  btnClearContribTarget: document.getElementById('btnClearContribTarget'),
+  btnCopyContribTpl: document.getElementById('btnCopyContribTpl'),
   toast: document.getElementById('toast'),
 };
 
@@ -131,6 +139,7 @@ const app = {
   incomingChallenge: null, // decoded from ?challenge=...
   activeChallenge: null,   // challenge used in current run
   packSelectedIds: [],
+  contribTargetSpot: null, // optional spot targeted for 4K remake
   rounds: [],
   currentIndex: 0,
   roundToken: 0,
@@ -808,6 +817,48 @@ function closePackBuilder() {
   dom.packOverlay.classList.add('hidden');
 }
 
+function openContributeModal(targetSpot = null) {
+  if (!dom.contributeOverlay) return;
+  app.contribTargetSpot = targetSpot || null;
+  if (dom.contribTargetBanner && dom.contribTargetText) {
+    if (app.contribTargetSpot) {
+      dom.contribTargetText.textContent = `✨ 正在认领老题高画质重拍：${app.contribTargetSpot.title}（${app.contribTargetSpot.id}）`;
+      dom.contribTargetBanner.classList.remove('hidden');
+    } else {
+      dom.contribTargetBanner.classList.add('hidden');
+    }
+  }
+  dom.contributeOverlay.classList.remove('hidden');
+}
+
+function closeContributeModal() {
+  if (!dom.contributeOverlay) return;
+  dom.contributeOverlay.classList.add('hidden');
+}
+
+async function copyContributeTemplate() {
+  const s = app.contribTargetSpot;
+  const lines = s
+    ? [
+        '【异环街溜子之战 · 高画质重拍投稿】',
+        `认领原题：${s.title} (${s.id})`,
+        'B站署名昵称：',
+        'B站主页链接（可选）：',
+        '录屏分辨率 / 显卡（如 4K / 4080）：',
+        '附件：8~12 秒 360° 环拍原视频 + 大地图截图（或原图截图包）',
+      ]
+    : [
+        '【异环街溜子之战 · 新点位投稿】',
+        'B站署名昵称：',
+        'B站主页链接（可选）：',
+        '推荐难度（简单 / 中等 / 硬核 / 整人）：',
+        '录屏分辨率 / 显卡（可选）：',
+        '给玩家的一句话提示或整人吐槽（可选）：',
+        '附件：8~12 秒 360° 环拍原视频 + 带黄箭头的大地图截图',
+      ];
+  await copyToClipboard(lines.join('\n'), '投稿信息模板已复制，附带录屏和地图截图发我就行！');
+}
+
 function clearIncomingChallenge() {
   app.incomingChallenge = null;
   app.activeChallenge = null;
@@ -894,6 +945,29 @@ function bindUI() {
   }
   if (dom.btnOpenPackBuilder) {
     dom.btnOpenPackBuilder.addEventListener('click', () => openPackBuilder());
+  }
+  if (dom.btnOpenContribute) {
+    dom.btnOpenContribute.addEventListener('click', () => openContributeModal(null));
+  }
+  if (dom.btnClaimRemake) {
+    dom.btnClaimRemake.addEventListener('click', () => {
+      const lastRecord = app.results[app.results.length - 1];
+      openContributeModal(lastRecord ? lastRecord.spot : null);
+    });
+  }
+  if (dom.btnCloseContribute) {
+    dom.btnCloseContribute.addEventListener('click', () => closeContributeModal());
+  }
+  if (dom.contributeOverlay) {
+    dom.contributeOverlay.addEventListener('click', (e) => {
+      if (e.target === dom.contributeOverlay) closeContributeModal();
+    });
+  }
+  if (dom.btnClearContribTarget) {
+    dom.btnClearContribTarget.addEventListener('click', () => openContributeModal(null));
+  }
+  if (dom.btnCopyContribTpl) {
+    dom.btnCopyContribTpl.addEventListener('click', () => copyContributeTemplate());
   }
   if (dom.btnClosePack) {
     dom.btnClosePack.addEventListener('click', () => closePackBuilder());
