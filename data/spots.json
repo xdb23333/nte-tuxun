@@ -430,6 +430,25 @@
         "铁道弯道",
         "索雷伊路"
       ]
+    },
+    {
+      "id": "spot_flamingo_east_02",
+      "title": "弗拉明戈东侧高架下儿童公园草坪",
+      "district": "海特洛主城区 · 弗拉明戈大道东侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228115313.webp",
+      "x": 0.5956,
+      "y": 0.2913,
+      "northOffsetDeg": 355.4,
+      "minPitchDeg": -24.9,
+      "maxPitchDeg": 25.4,
+      "hint": "双层弯曲高架与墨绿色铁道桥脚下的社区小游乐场草坪，围栏外有黄色滑梯、秋千、攀爬球架与鲜黄围挡，西侧可见红砖楼与阶梯巷",
+      "difficulty": "normal",
+      "tags": [
+        "儿童公园",
+        "高架桥下",
+        "草坪"
+      ]
     }
   ]
 }
