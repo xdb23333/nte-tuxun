@@ -624,6 +624,26 @@
         "酷辣辣",
         "红环圆亭"
       ]
+    },
+    {
+      "id": "spot_pink_paws_bank_01",
+      "title": "索雷伊路南侧「粉爪银行」门前大道",
+      "district": "海特洛主城区 · 索雷伊路南侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228131818.webp",
+      "x": 0.5647,
+      "y": 0.2914,
+      "northOffsetDeg": 3.7,
+      "minPitchDeg": -25.0,
+      "maxPitchDeg": 22.7,
+      "hint": "宽阔双黄线南北大道，西侧是气派的新古典石柱建筑「DVORAK PINK PAWS BANK（粉爪银行）」（对应大地图粉色 P 银行图标），正北路口前方横跨高架公路并直望雪山，东侧是 ARPTA 店铺与搭着脚手架的工地",
+      "difficulty": "normal",
+      "tags": [
+        "粉爪银行",
+        "双黄线大道",
+        "雪山",
+        "高架桥"
+      ]
     }
   ]
 }
