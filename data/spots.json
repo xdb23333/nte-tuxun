@@ -354,6 +354,25 @@
         "喷泉",
         "绣球花"
       ]
+    },
+    {
+      "id": "spot_juanyerong_01",
+      "title": "卷叶榕大道摇滚 Livehouse 舞台",
+      "district": "海特洛主城区 · 卷叶榕大道",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228100953.webp",
+      "x": 0.3071,
+      "y": 0.3911,
+      "northOffsetDeg": 8.7,
+      "minPitchDeg": -28.5,
+      "maxPitchDeg": 27.5,
+      "hint": "室内 Livehouse 演出厅，黑白棋盘格舞台上摆着架子鼓、吉他与四道聚光灯，墙面贴满 FLIP FLAP 涂鸦海报与乐队贴纸（对应大地图粉色吉他图标）",
+      "difficulty": "easy",
+      "tags": [
+        "Livehouse",
+        "室内舞台",
+        "音乐"
+      ]
     }
   ]
 }

@@ -1,0 +1,22 @@
+{
+  "image": "vid_20261228100953.webp",
+  "mode": "ring",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 198.3,
+  "sourceCount": 14,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedHFOVDeg": 94.1,
+  "estimatedVFOVDeg": 62.1,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 711,
+  "validBottomPx": 1348,
+  "maxPitchDeg": 27.5,
+  "minPitchDeg": -28.5,
+  "weakPairs": []
+}
