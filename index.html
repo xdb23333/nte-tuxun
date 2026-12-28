@@ -129,9 +129,17 @@
         </div>
       </div>
 
+      <div class="notice-banner challenge-banner hidden" id="challengeBanner">
+        <div id="challengeBannerText"></div>
+        <button class="btn btn-sm" id="btnExitChallenge" type="button">退出挑战</button>
+      </div>
+
       <div class="notice-banner hidden" id="poolNotice"></div>
 
-      <button class="btn btn-primary btn-lg" id="btnStartGame" disabled>正在加载海特洛地图与题库...</button>
+      <div class="start-cta-row">
+        <button class="btn btn-primary btn-lg" id="btnStartGame" disabled>正在加载海特洛地图与题库...</button>
+        <button class="btn btn-secondary-cta" id="btnOpenPackBuilder" type="button" disabled>⚔️ 自选 5 题生成挑战链接</button>
+      </div>
 
       <div class="start-footer">
         <span>美术与地图素材归属 Perfect World / Hotta Studio · GPL-3.0 粉丝非商用开源</span>
@@ -194,12 +202,47 @@
           </div>
         </div>
         <div class="notice-banner hidden" id="sumBestNotice">🎉 刷新个人历史最高分纪录！</div>
+        <div class="notice-banner hidden" id="sumChallengeResult"></div>
         <div class="round-list" id="sumRoundList"></div>
-        <div class="side-actions">
-          <button class="btn" id="btnCopyShare">一键复制战绩</button>
+        <div class="side-actions share-grid">
+          <button class="btn" id="btnCopyShare">📋 复制战绩</button>
+          <button class="btn" id="btnCopyChallenge">⚔️ 同题挑战链</button>
+          <button class="btn" id="btnSaveCard">🖼️ 存战绩长图</button>
           <button class="btn btn-primary" id="btnPlayAgain">再来一局</button>
         </div>
         <button class="btn btn-sm" id="btnSummaryMenu">返回首页</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自选 5 题挑战打包弹窗 -->
+  <div class="overlay hidden" id="packOverlay">
+    <div class="pack-card">
+      <div class="pack-head">
+        <div>
+          <div class="brand-pill">⚔️ 自定义 5 题整蛊打包器</div>
+          <h2 class="pack-title">挑选 1～5 道点位，生成同题挑战链接</h2>
+        </div>
+        <button class="btn btn-sm" id="btnClosePack" type="button">关闭</button>
+      </div>
+      <div class="pack-controls">
+        <input type="text" id="packSearchInput" placeholder="搜索点位标题、区域或标签..." />
+        <select id="packDiffFilter">
+          <option value="all">全部难度</option>
+          <option value="easy">简单观光</option>
+          <option value="normal">中等日常</option>
+          <option value="hard">硬核挑战</option>
+          <option value="troll">阴间整人</option>
+        </select>
+        <input type="text" id="packAuthorInput" maxlength="20" placeholder="你的署名（可选，如 B站昵称）" />
+      </div>
+      <div class="pack-list" id="packSpotList"></div>
+      <div class="pack-footer">
+        <span class="pin-status" id="packSelectedInfo">已选 0 / 5 题</span>
+        <div class="pack-footer-actions">
+          <button class="btn btn-sm" id="btnPackClear" type="button">清空</button>
+          <button class="btn btn-primary" id="btnPackCopyLink" type="button" disabled>复制挑战链接</button>
+        </div>
       </div>
     </div>
   </div>

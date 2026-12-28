@@ -5,14 +5,17 @@
 
 import { PanoViewer } from './pano-viewer.js';
 import { HethereauMapCanvas } from './map-canvas.js';
+import { downloadShareCardPng, renderShareCardCanvas } from './share-card.js';
 import {
   DIFFICULTY_META,
   MAX_ROUND_SCORE,
+  buildChallengeUrl,
   buildShareText,
   computeExplorationStats,
   computeGrade,
   computeNormalizedDistance,
   computeRoundScore,
+  decodeChallengeToken,
   filterSpotsByCity,
   filterSpotsByDifficulty,
   formatDistanceMeters,
@@ -69,8 +72,12 @@ const dom = {
   diffPills: document.getElementById('diffPills'),
   modeRelax: document.getElementById('modeRelax'),
   modeTimed: document.getElementById('modeTimed'),
+  challengeBanner: document.getElementById('challengeBanner'),
+  challengeBannerText: document.getElementById('challengeBannerText'),
+  btnExitChallenge: document.getElementById('btnExitChallenge'),
   poolNotice: document.getElementById('poolNotice'),
   btnStartGame: document.getElementById('btnStartGame'),
+  btnOpenPackBuilder: document.getElementById('btnOpenPackBuilder'),
   roundResultOverlay: document.getElementById('roundResultOverlay'),
   resultMapCanvas: document.getElementById('resultMapCanvas'),
   resRoundBadge: document.getElementById('resRoundBadge'),
@@ -89,10 +96,22 @@ const dom = {
   sumGradeLabel: document.getElementById('sumGradeLabel'),
   sumScoreLine: document.getElementById('sumScoreLine'),
   sumBestNotice: document.getElementById('sumBestNotice'),
+  sumChallengeResult: document.getElementById('sumChallengeResult'),
   sumRoundList: document.getElementById('sumRoundList'),
   btnCopyShare: document.getElementById('btnCopyShare'),
+  btnCopyChallenge: document.getElementById('btnCopyChallenge'),
+  btnSaveCard: document.getElementById('btnSaveCard'),
   btnPlayAgain: document.getElementById('btnPlayAgain'),
   btnSummaryMenu: document.getElementById('btnSummaryMenu'),
+  packOverlay: document.getElementById('packOverlay'),
+  btnClosePack: document.getElementById('btnClosePack'),
+  packSearchInput: document.getElementById('packSearchInput'),
+  packDiffFilter: document.getElementById('packDiffFilter'),
+  packAuthorInput: document.getElementById('packAuthorInput'),
+  packSpotList: document.getElementById('packSpotList'),
+  packSelectedInfo: document.getElementById('packSelectedInfo'),
+  btnPackClear: document.getElementById('btnPackClear'),
+  btnPackCopyLink: document.getElementById('btnPackCopyLink'),
   toast: document.getElementById('toast'),
 };
 
@@ -105,6 +124,9 @@ const app = {
   playedIds: new Set(),
   difficulty: 'all',
   timedMode: false,
+  incomingChallenge: null, // decoded from ?challenge=...
+  activeChallenge: null,   // challenge used in current run
+  packSelectedIds: [],
   rounds: [],
   currentIndex: 0,
   roundToken: 0,
@@ -325,6 +347,27 @@ function refreshStartStats() {
   const maxScore = rounds * MAX_ROUND_SCORE;
   const best = rounds > 0 ? readBestScore(maxScore, app.difficulty) : null;
   dom.statBestScore.textContent = best ? `${best.score} / ${best.maxScore}` : '暂无记录';
+  if (dom.btnOpenPackBuilder) {
+    dom.btnOpenPackBuilder.disabled = totalN === 0;
+  }
+
+  if (app.incomingChallenge && dom.challengeBanner && dom.challengeBannerText) {
+    const ch = app.incomingChallenge;
+    const who = ch.challengerName ? `来自 @${ch.challengerName} 的 ` : '';
+    const scorePart = Number.isFinite(ch.challengerScore)
+      ? `（对方得分 ${ch.challengerScore} 分）`
+      : '';
+    const modePart = ch.timedMode ? ' · 60秒限时' : '';
+    dom.challengeBannerText.textContent = `⚔️ ${who}${ch.spots.length} 题同题挑战${scorePart}${modePart}`;
+    dom.challengeBanner.classList.remove('hidden');
+    dom.poolNotice.classList.add('hidden');
+    dom.btnStartGame.disabled = false;
+    dom.btnStartGame.textContent = `⚔️ 接受同题挑战 (${ch.spots.length} 轮)`;
+    return;
+  }
+  if (dom.challengeBanner) {
+    dom.challengeBanner.classList.add('hidden');
+  }
 
   if (totalN === 0) {
     dom.poolNotice.className = 'notice-banner error';
@@ -360,6 +403,19 @@ function refreshStartStats() {
 }
 
 async function startGame() {
+  if (app.incomingChallenge && app.incomingChallenge.spots.length > 0) {
+    app.activeChallenge = app.incomingChallenge;
+    app.timedMode = Boolean(app.incomingChallenge.timedMode);
+    dom.modeTimed.classList.toggle('active', app.timedMode);
+    dom.modeRelax.classList.toggle('active', !app.timedMode);
+    app.rounds = app.incomingChallenge.spots.slice();
+    app.currentIndex = 0;
+    app.results = [];
+    await beginRound(0);
+    return;
+  }
+
+  app.activeChallenge = null;
   const pool = filterSpotsByDifficulty(app.allSpots, app.difficulty);
   const picked = sampleRoundSpots(pool, DESIRED_ROUNDS, Math.random, {
     playedIds: app.playedIds,
@@ -536,17 +592,38 @@ function showFinalSummary() {
   const gradeInfo = computeGrade(totalScore, maxTotal);
 
   const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.all;
+  const runLabel = app.activeChallenge ? '同题挑战 PK' : diffInfo.label;
   dom.sumGrade.textContent = gradeInfo.grade;
   dom.sumGradeLabel.textContent = gradeInfo.label;
-  dom.sumScoreLine.textContent = `总分 ${totalScore} / ${maxTotal}（${diffInfo.label} · ${app.rounds.length} 轮）`;
+  dom.sumScoreLine.textContent = `总分 ${totalScore} / ${maxTotal}（${runLabel} · ${app.rounds.length} 轮）`;
 
-  const prevBest = readBestScore(maxTotal, app.difficulty);
-  const isNewBest = !prevBest || totalScore > prevBest.score;
+  const prevBest = !app.activeChallenge ? readBestScore(maxTotal, app.difficulty) : null;
+  const isNewBest = !app.activeChallenge && (!prevBest || totalScore > prevBest.score);
   if (isNewBest && totalScore > 0) {
     writeBestScore(totalScore, maxTotal, app.difficulty);
     dom.sumBestNotice.classList.remove('hidden');
   } else {
     dom.sumBestNotice.classList.add('hidden');
+  }
+
+  if (dom.sumChallengeResult) {
+    if (app.activeChallenge && Number.isFinite(app.activeChallenge.challengerScore)) {
+      const diff = totalScore - app.activeChallenge.challengerScore;
+      const who = app.activeChallenge.challengerName ? `@${app.activeChallenge.challengerName}` : '发起人';
+      if (diff > 0) {
+        dom.sumChallengeResult.className = 'notice-banner success';
+        dom.sumChallengeResult.textContent = `🏆 挑战成功！你以 ${totalScore} 分反杀 ${who}（${app.activeChallenge.challengerScore} 分），领先 +${diff} 分！`;
+      } else if (diff === 0) {
+        dom.sumChallengeResult.className = 'notice-banner challenge-banner';
+        dom.sumChallengeResult.textContent = `🤝 势均力敌！你和 ${who} 打成平手（同为 ${totalScore} 分）！`;
+      } else {
+        dom.sumChallengeResult.className = 'notice-banner';
+        dom.sumChallengeResult.textContent = `🔥 惜败！距 ${who}（${app.activeChallenge.challengerScore} 分）仅差 ${Math.abs(diff)} 分，再来一局复仇？`;
+      }
+      dom.sumChallengeResult.classList.remove('hidden');
+    } else {
+      dom.sumChallengeResult.classList.add('hidden');
+    }
   }
 
   dom.sumRoundList.innerHTML = '';
@@ -587,16 +664,10 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-async function copyShareSummary() {
-  const totalScore = app.results.reduce((acc, r) => acc + r.score, 0);
-  const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
-  const gradeInfo = computeGrade(totalScore, maxTotal);
-  const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.all;
-  const modeLabel = app.difficulty === 'all' ? '' : diffInfo.label;
-  const text = buildShareText(app.results, totalScore, maxTotal, gradeInfo, modeLabel);
+async function copyToClipboard(text, successMsg) {
   try {
     await navigator.clipboard.writeText(text);
-    showToast('战绩已复制到剪贴板，快去群里晒分吧！');
+    showToast(successMsg);
   } catch (_) {
     const ta = document.createElement('textarea');
     ta.value = text;
@@ -604,8 +675,131 @@ async function copyShareSummary() {
     ta.select();
     document.execCommand('copy');
     ta.remove();
-    showToast('战绩已复制到剪贴板！');
+    showToast(successMsg);
   }
+}
+
+function getCurrentRunChallengeUrl() {
+  const totalScore = app.results.reduce((acc, r) => acc + r.score, 0);
+  return buildChallengeUrl(window.location.href, {
+    spotIds: app.results.map((r) => r.spot.id),
+    timedMode: app.timedMode,
+    challengerScore: totalScore,
+  });
+}
+
+async function copyShareSummary() {
+  const totalScore = app.results.reduce((acc, r) => acc + r.score, 0);
+  const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
+  const gradeInfo = computeGrade(totalScore, maxTotal);
+  const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.all;
+  const modeLabel = app.activeChallenge ? '同题挑战' : app.difficulty === 'all' ? '' : diffInfo.label;
+  const challengeUrl = getCurrentRunChallengeUrl();
+  const text = buildShareText(app.results, totalScore, maxTotal, gradeInfo, modeLabel, {
+    challengeUrl,
+  });
+  await copyToClipboard(text, '战绩与同题 PK 链接已复制，快去 B 站评论区晒分吧！');
+}
+
+async function copyCurrentChallengeLink() {
+  const url = getCurrentRunChallengeUrl();
+  if (!url) return;
+  await copyToClipboard(url, '同题 PK 挑战链接已复制！别人点开将打完全相同的 5 道题');
+}
+
+async function saveShareCardImage() {
+  const totalScore = app.results.reduce((acc, r) => acc + r.score, 0);
+  const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
+  const gradeInfo = computeGrade(totalScore, maxTotal);
+  const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.all;
+  const modeLabel = app.activeChallenge ? '同题 PK 挑战' : diffInfo.label;
+  try {
+    const cardCanvas = renderShareCardCanvas({
+      results: app.results,
+      totalScore,
+      maxTotalScore: maxTotal,
+      gradeInfo,
+      modeLabel,
+      timedMode: app.timedMode,
+      mapCanvas: dom.summaryMapCanvas,
+      challengeInfo: app.activeChallenge,
+      siteHost: window.location.host || '异环街溜子之战',
+    });
+    await downloadShareCardPng(cardCanvas, `nte-tuxun-${totalScore}.png`);
+    showToast('战绩分享长图已保存！');
+  } catch (err) {
+    showToast(err.message || '导出战绩图失败');
+  }
+}
+
+function renderPackSpotList() {
+  if (!dom.packSpotList) return;
+  const kw = (dom.packSearchInput ? dom.packSearchInput.value : '').trim().toLowerCase();
+  const diff = dom.packDiffFilter ? dom.packDiffFilter.value : 'all';
+  const filtered = filterSpotsByDifficulty(app.allSpots, diff).filter((s) => {
+    if (!kw) return true;
+    const hay = `${s.title} ${s.district || ''} ${(s.tags || []).join(' ')}`.toLowerCase();
+    return hay.includes(kw);
+  });
+
+  dom.packSpotList.innerHTML = '';
+  for (const s of filtered) {
+    const orderIdx = app.packSelectedIds.indexOf(s.id);
+    const isSel = orderIdx >= 0;
+    const item = document.createElement('div');
+    item.className = `pack-item${isSel ? ' selected' : ''}`;
+    item.innerHTML = `
+      <div>
+        <div class="pack-item-title">${escapeHtml(s.title)}</div>
+        <div class="pack-item-meta">${escapeHtml(getDifficultyLabel(s.difficulty))} · ${escapeHtml(s.district || '海特洛市')}</div>
+      </div>
+      <span class="pack-order-badge">${isSel ? orderIdx + 1 : '+'}</span>
+    `;
+    item.addEventListener('click', () => {
+      const idx = app.packSelectedIds.indexOf(s.id);
+      if (idx >= 0) {
+        app.packSelectedIds.splice(idx, 1);
+      } else if (app.packSelectedIds.length >= 5) {
+        showToast('最多挑选 5 道题哦，可以先取消一题再选');
+        return;
+      } else {
+        app.packSelectedIds.push(s.id);
+      }
+      renderPackSpotList();
+    });
+    dom.packSpotList.appendChild(item);
+  }
+
+  if (dom.packSelectedInfo) {
+    dom.packSelectedInfo.textContent = `已选 ${app.packSelectedIds.length} / 5 题（将沿用首页当前计时模式）`;
+  }
+  if (dom.btnPackCopyLink) {
+    dom.btnPackCopyLink.disabled = app.packSelectedIds.length === 0;
+  }
+}
+
+function openPackBuilder() {
+  if (!dom.packOverlay) return;
+  dom.packOverlay.classList.remove('hidden');
+  renderPackSpotList();
+}
+
+function closePackBuilder() {
+  if (!dom.packOverlay) return;
+  dom.packOverlay.classList.add('hidden');
+}
+
+function clearIncomingChallenge() {
+  app.incomingChallenge = null;
+  app.activeChallenge = null;
+  try {
+    const u = new URL(window.location.href);
+    u.searchParams.delete('challenge');
+    window.history.replaceState({}, '', u.toString());
+  } catch (_) {
+    // ignore history errors on file://
+  }
+  refreshStartStats();
 }
 
 function bindUI() {
@@ -661,6 +855,50 @@ function bindUI() {
     refreshStartStats();
   });
   dom.btnCopyShare.addEventListener('click', () => copyShareSummary());
+  if (dom.btnCopyChallenge) {
+    dom.btnCopyChallenge.addEventListener('click', () => copyCurrentChallengeLink());
+  }
+  if (dom.btnSaveCard) {
+    dom.btnSaveCard.addEventListener('click', () => saveShareCardImage());
+  }
+  if (dom.btnExitChallenge) {
+    dom.btnExitChallenge.addEventListener('click', () => clearIncomingChallenge());
+  }
+  if (dom.btnOpenPackBuilder) {
+    dom.btnOpenPackBuilder.addEventListener('click', () => openPackBuilder());
+  }
+  if (dom.btnClosePack) {
+    dom.btnClosePack.addEventListener('click', () => closePackBuilder());
+  }
+  if (dom.packOverlay) {
+    dom.packOverlay.addEventListener('click', (e) => {
+      if (e.target === dom.packOverlay) closePackBuilder();
+    });
+  }
+  if (dom.packSearchInput) {
+    dom.packSearchInput.addEventListener('input', () => renderPackSpotList());
+  }
+  if (dom.packDiffFilter) {
+    dom.packDiffFilter.addEventListener('change', () => renderPackSpotList());
+  }
+  if (dom.btnPackClear) {
+    dom.btnPackClear.addEventListener('click', () => {
+      app.packSelectedIds = [];
+      renderPackSpotList();
+    });
+  }
+  if (dom.btnPackCopyLink) {
+    dom.btnPackCopyLink.addEventListener('click', async () => {
+      const name = dom.packAuthorInput ? dom.packAuthorInput.value.trim() : '';
+      const url = buildChallengeUrl(window.location.href, {
+        spotIds: app.packSelectedIds,
+        timedMode: app.timedMode,
+        challengerName: name,
+      });
+      if (!url) return;
+      await copyToClipboard(url, `已复制 ${app.packSelectedIds.length} 题挑战链接，快发给朋友或主播拷打吧！`);
+    });
+  }
   if (dom.btnResetProgress) {
     dom.btnResetProgress.addEventListener('click', () => resetPlayedProgress());
   }
@@ -747,6 +985,22 @@ async function boot() {
     const spotsPayload = await spotsRes.json();
     const rawSpots = Array.isArray(spotsPayload.spots) ? spotsPayload.spots : [];
     app.allSpots = filterSpotsByCity(rawSpots, activeCity.id);
+
+    // Check incoming ?challenge=... link
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('challenge');
+      if (token) {
+        const decoded = decodeChallengeToken(token, app.allSpots);
+        if (decoded) {
+          app.incomingChallenge = decoded;
+        } else {
+          showToast('挑战链接已失效或对应点位不存在，已切回自由模式');
+        }
+      }
+    } catch (_) {
+      // ignore invalid URLSearchParams
+    }
 
     const mapUrl = `./${app.mapMeta.image}`;
     await Promise.all([

@@ -159,3 +159,55 @@ test('formatSpotCredits formats dual credits, quality badges, and rejects unsafe
   assert.equal(unsafe.badge, '高清重拍');
   assert.equal(unsafe.authorUrl, null);
 });
+
+test('challenge token encodes/decodes Chinese nicknames, deduplicates, and handles missing spots', async () => {
+  const {
+    encodeChallengeToken,
+    decodeChallengeToken,
+    buildChallengeUrl,
+    buildShareText: mkShare,
+  } = await import('../web/js/scoring.js');
+
+  const allSpots = [
+    { id: 's1', title: '点位一' },
+    { id: 's2', title: '点位二' },
+    { id: 's3', title: '点位三' },
+  ];
+
+  const token = encodeChallengeToken({
+    spotIds: ['s1', 's2', 's2', 'deleted_id', 's3'],
+    timedMode: true,
+    challengerScore: 14200,
+    challengerName: '海特洛老街溜子',
+  });
+  assert.ok(token.startsWith('v1.'));
+
+  const decoded = decodeChallengeToken(token, allSpots);
+  assert.ok(decoded);
+  assert.deepEqual(decoded.spots.map((s) => s.id), ['s1', 's2', 's3']);
+  assert.equal(decoded.timedMode, true);
+  assert.equal(decoded.challengerScore, 14200);
+  assert.equal(decoded.challengerName, '海特洛老街溜子');
+
+  assert.equal(decodeChallengeToken('invalid-token', allSpots), null);
+  assert.equal(decodeChallengeToken(encodeChallengeToken({ spotIds: ['nope'] }), allSpots), null);
+
+  const url = buildChallengeUrl('https://tuxun.example.com/?old=1#hash', {
+    spotIds: ['s1', 's2'],
+    timedMode: false,
+    challengerScore: 9500,
+  });
+  assert.ok(url.startsWith('https://tuxun.example.com/?challenge=v1.'));
+  assert.ok(!url.includes('old=1'));
+
+  const shareWithLink = mkShare(
+    [{ spot: { title: '点位一' }, score: 5000, distanceText: '10 m', timedOut: false }],
+    5000,
+    5000,
+    { grade: 'S', label: '海特洛活地图' },
+    '同题挑战',
+    { challengeUrl: url },
+  );
+  assert.match(shareWithLink, /同题 PK 链接/);
+  assert.ok(shareWithLink.includes(url));
+});
