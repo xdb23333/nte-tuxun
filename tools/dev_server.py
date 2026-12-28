@@ -50,6 +50,17 @@ def _is_finite_number(val: Any) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
 
 
+def _is_safe_https_url(val: Any) -> bool:
+    if not isinstance(val, str):
+        return False
+    s = val.strip()
+    if not s:
+        return True
+    if len(s) > 300 or not s.startswith("https://"):
+        return False
+    return not any(ch.isspace() or ord(ch) < 32 for ch in s)
+
+
 def is_allowed_post_request(host: str | None, origin: str | None, content_type: str | None) -> bool:
     """本地写盘接口 CSRF 防护：要求 localhost Host、合法 Origin（如有）及 JSON Content-Type。"""
     allowed_hosts = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
@@ -104,18 +115,28 @@ def validate_spots_payload(payload: Any) -> list[str]:
 
         if "district" in spot and not isinstance(spot["district"], str):
             errors.append(f"{prefix}.district: 必须是字符串")
+        if "city" in spot and (not isinstance(spot["city"], str) or not spot["city"].strip()):
+            errors.append(f"{prefix}.city: 必须是非空字符串")
         if "hint" in spot and not isinstance(spot["hint"], str):
             errors.append(f"{prefix}.hint: 必须是字符串")
         if "difficulty" in spot and spot["difficulty"] not in ("easy", "normal", "hard", "troll"):
             errors.append(f"{prefix}.difficulty: 仅支持 easy / normal / hard / troll")
+        if "discoveredBy" in spot and (not isinstance(spot["discoveredBy"], str) or len(spot["discoveredBy"]) > 64):
+            errors.append(f"{prefix}.discoveredBy: 必须是长度不超过 64 的字符串")
+        if "capturedBy" in spot and (not isinstance(spot["capturedBy"], str) or len(spot["capturedBy"]) > 64):
+            errors.append(f"{prefix}.capturedBy: 必须是长度不超过 64 的字符串")
+        if "authorUrl" in spot and not _is_safe_https_url(spot["authorUrl"]):
+            errors.append(f"{prefix}.authorUrl: 必须是安全的 https:// 链接或空字符串")
+        if "qualityTier" in spot and spot["qualityTier"] not in ("standard", "hd", "4k"):
+            errors.append(f"{prefix}.qualityTier: 仅支持 standard / hd / 4k")
         if "tags" in spot:
             tags = spot["tags"]
             if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
                 errors.append(f"{prefix}.tags: 必须是字符串数组")
 
         media_type = spot.get("mediaType", "pano360")
-        if media_type not in ("pano360", "image"):
-            errors.append(f"{prefix}.mediaType: 仅支持 pano360 或 image")
+        if media_type not in ("pano360", "image", "photo"):
+            errors.append(f"{prefix}.mediaType: 仅支持 pano360 / photo / image")
 
         image = spot.get("image")
         if not _is_safe_rel_path(image):

@@ -169,6 +169,51 @@ class TestDevServer(unittest.TestCase):
             )
         )
 
+    def test_validates_future_slot_metadata_and_rejects_unsafe_author_url(self) -> None:
+        good = {
+            "version": 1,
+            "mapId": "hethereau_v1",
+            "spots": [
+                {
+                    "id": "spot_future",
+                    "title": "4K 重拍示范",
+                    "city": "hethereau",
+                    "mediaType": "photo",
+                    "image": "assets/panoramas/test_overpass.webp",
+                    "x": 0.5,
+                    "y": 0.5,
+                    "northOffsetDeg": 0,
+                    "discoveredBy": "发现者",
+                    "capturedBy": "摄影大佬",
+                    "authorUrl": "https://space.bilibili.com/12345",
+                    "qualityTier": "4k",
+                }
+            ],
+        }
+        self.assertEqual(validate_spots_payload(good), [])
+
+        bad = {
+            "version": 1,
+            "mapId": "hethereau_v1",
+            "spots": [
+                {
+                    "id": "spot_bad_meta",
+                    "title": "bad",
+                    "city": "",
+                    "mediaType": "pano360",
+                    "image": "assets/panoramas/test_overpass.webp",
+                    "x": 0.5,
+                    "y": 0.5,
+                    "authorUrl": "javascript:alert(1)",
+                    "qualityTier": "8k_invalid",
+                }
+            ],
+        }
+        errs = " | ".join(validate_spots_payload(bad))
+        self.assertIn("city", errs)
+        self.assertIn("authorUrl", errs)
+        self.assertIn("qualityTier", errs)
+
 
 if __name__ == "__main__":
     unittest.main()

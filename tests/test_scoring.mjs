@@ -104,3 +104,58 @@ test('filterSpotsByDifficulty filters easy/normal/hard/troll and all cleanly', a
   assert.deepEqual(filterSpotsByDifficulty(pool, 'troll').map(s => s.id), ['4']);
   assert.equal(getDifficultyLabel('troll'), '整人');
 });
+
+test('sampleRoundSpots prioritizes unplayed spots before falling back to played ones', async () => {
+  const { sampleRoundSpots: sample } = await import('../web/js/scoring.js');
+  const pool = Array.from({ length: 8 }, (_, i) => ({ id: `s${i + 1}` }));
+
+  // 5 unplayed, 3 played -> all 5 picked must be from unplayed
+  const played3 = new Set(['s1', 's2', 's3']);
+  const r1 = sample(pool, 5, Math.random, { playedIds: played3 });
+  assert.equal(r1.length, 5);
+  assert.ok(r1.every((s) => !played3.has(s.id)));
+
+  // Only 2 unplayed -> both unplayed must be included + 3 played without duplicates
+  const played6 = new Set(['s1', 's2', 's3', 's4', 's5', 's6']);
+  const r2 = sample(pool, 5, Math.random, { playedIds: played6 });
+  assert.equal(r2.length, 5);
+  const ids2 = new Set(r2.map((s) => s.id));
+  assert.equal(ids2.size, 5);
+  assert.ok(ids2.has('s7') && ids2.has('s8'));
+});
+
+test('computeExplorationStats and filterSpotsByCity handle future multi-city and stale IDs', async () => {
+  const { computeExplorationStats, filterSpotsByCity } = await import('../web/js/scoring.js');
+  const spots = [
+    { id: 'a' },
+    { id: 'b', city: 'hethereau' },
+    { id: 'c', city: 'city2' },
+  ];
+  const heth = filterSpotsByCity(spots, 'hethereau');
+  assert.deepEqual(heth.map((s) => s.id), ['a', 'b']);
+
+  const stats = computeExplorationStats(heth, new Set(['a', 'deleted_old_id']));
+  assert.deepEqual(stats, { playedCount: 1, totalCount: 2, remainingCount: 1, percent: 50 });
+});
+
+test('formatSpotCredits formats dual credits, quality badges, and rejects unsafe URLs', async () => {
+  const { formatSpotCredits } = await import('../web/js/scoring.js');
+  const dual = formatSpotCredits({
+    discoveredBy: '老街溜子',
+    capturedBy: '4090大佬',
+    qualityTier: '4k',
+    authorUrl: 'https://space.bilibili.com/12345',
+  });
+  assert.equal(dual.text, '点位发现：老街溜子 · 摄影：4090大佬');
+  assert.equal(dual.badge, '4K 超清');
+  assert.equal(dual.authorUrl, 'https://space.bilibili.com/12345');
+
+  const unsafe = formatSpotCredits({
+    capturedBy: '测试',
+    authorUrl: 'javascript:alert(1)',
+    qualityTier: 'hd',
+  });
+  assert.equal(unsafe.text, '摄影 / 出题：测试');
+  assert.equal(unsafe.badge, '高清重拍');
+  assert.equal(unsafe.authorUrl, null);
+});

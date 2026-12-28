@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "defaultCityId": "hethereau",
+  "cities": [
+    {
+      "id": "hethereau",
+      "mapId": "hethereau_v1",
+      "name": "海特洛市",
+      "subtitle": "360° HETHEREAU",
+      "mapMeta": "assets/map/map_meta.json",
+      "spotsFile": "data/spots.json",
+      "status": "active"
+    }
+  ]
+}

@@ -9,17 +9,22 @@ import {
   DIFFICULTY_META,
   MAX_ROUND_SCORE,
   buildShareText,
+  computeExplorationStats,
   computeGrade,
   computeNormalizedDistance,
   computeRoundScore,
+  filterSpotsByCity,
   filterSpotsByDifficulty,
   formatDistanceMeters,
   formatHeadingDeg,
+  formatSpotCredits,
   getDifficultyLabel,
   sampleRoundSpots,
 } from './scoring.js';
 
 const BEST_STORAGE_KEY = 'nte_tuxun_best_v1';
+const PROGRESS_STORAGE_KEY = 'nte_tuxun_progress_v1';
+const DEFAULT_CITY_ID = 'hethereau';
 const DESIRED_ROUNDS = 5;
 const TIMED_SECONDS = 60;
 
@@ -57,8 +62,10 @@ const dom = {
   btnSubmitGuess: document.getElementById('btnSubmitGuess'),
   startOverlay: document.getElementById('startOverlay'),
   statSpotCount: document.getElementById('statSpotCount'),
+  statExploration: document.getElementById('statExploration'),
   statRoundCount: document.getElementById('statRoundCount'),
   statBestScore: document.getElementById('statBestScore'),
+  btnResetProgress: document.getElementById('btnResetProgress'),
   diffPills: document.getElementById('diffPills'),
   modeRelax: document.getElementById('modeRelax'),
   modeTimed: document.getElementById('modeTimed'),
@@ -72,6 +79,7 @@ const dom = {
   resDistanceText: document.getElementById('resDistanceText'),
   resSpotTitle: document.getElementById('resSpotTitle'),
   resSpotDistrict: document.getElementById('resSpotDistrict'),
+  resSpotCredit: document.getElementById('resSpotCredit'),
   resSpotHint: document.getElementById('resSpotHint'),
   resSpotTags: document.getElementById('resSpotTags'),
   btnNextRound: document.getElementById('btnNextRound'),
@@ -90,8 +98,11 @@ const dom = {
 
 const app = {
   phase: 'start', // 'start' | 'playing' | 'round-result' | 'summary'
+  cities: [],
+  activeCity: null,
   mapMeta: null,
   allSpots: [],
+  playedIds: new Set(),
   difficulty: 'all',
   timedMode: false,
   rounds: [],
@@ -167,6 +178,50 @@ function writeBestScore(score, maxScore, difficulty = 'all') {
   } catch (_) {
     // ignore private browsing quota errors
   }
+}
+
+function readPlayedIds() {
+  try {
+    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.playedIds)) {
+      return new Set(parsed.playedIds.filter((id) => typeof id === 'string' && id.trim()));
+    }
+    return new Set();
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function savePlayedIds(playedSet) {
+  try {
+    localStorage.setItem(
+      PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        playedIds: Array.from(playedSet),
+        updatedAt: Date.now(),
+      }),
+    );
+  } catch (_) {
+    // ignore private browsing quota errors
+  }
+}
+
+function markSpotPlayed(spotId) {
+  if (!spotId || typeof spotId !== 'string') return;
+  if (!app.playedIds.has(spotId)) {
+    app.playedIds.add(spotId);
+    savePlayedIds(app.playedIds);
+  }
+}
+
+function resetPlayedProgress() {
+  app.playedIds.clear();
+  savePlayedIds(app.playedIds);
+  refreshStartStats();
+  showToast('已重置海特洛探索记录，将重新优先抽取全部点位');
 }
 
 function initCompass() {
@@ -257,6 +312,16 @@ function refreshStartStats() {
   dom.statSpotCount.textContent = app.difficulty === 'all' ? `${n}` : `${n} / ${totalN}`;
   dom.statRoundCount.textContent = n > 0 ? `${rounds} 轮` : '0 轮';
 
+  const exp = computeExplorationStats(pool, app.playedIds);
+  const overallExp = computeExplorationStats(app.allSpots, app.playedIds);
+  if (dom.statExploration) {
+    dom.statExploration.textContent =
+      exp.totalCount > 0 ? `${exp.playedCount} / ${exp.totalCount}` : '0 / 0';
+  }
+  if (dom.btnResetProgress) {
+    dom.btnResetProgress.classList.toggle('hidden', overallExp.playedCount === 0);
+  }
+
   const maxScore = rounds * MAX_ROUND_SCORE;
   const best = rounds > 0 ? readBestScore(maxScore, app.difficulty) : null;
   dom.statBestScore.textContent = best ? `${best.score} / ${best.maxScore}` : '暂无记录';
@@ -279,6 +344,13 @@ function refreshStartStats() {
     dom.poolNotice.classList.remove('hidden');
     dom.btnStartGame.disabled = false;
     dom.btnStartGame.textContent = `开始 ${n} 轮 · ${diffInfo.label}`;
+  } else if (exp.remainingCount === 0) {
+    dom.poolNotice.className = 'notice-banner success';
+    dom.poolNotice.textContent = `🎉 「${diffInfo.label}」全部 ${n} 个点位你都探索过一遍啦！继续开局将开启新一轮随机挑战。`;
+    dom.poolNotice.classList.remove('hidden');
+    dom.btnStartGame.disabled = false;
+    dom.btnStartGame.textContent =
+      app.difficulty === 'all' ? '开始 5 轮街溜子之战' : `开始 5 轮 · ${diffInfo.label}`;
   } else {
     dom.poolNotice.classList.add('hidden');
     dom.btnStartGame.disabled = false;
@@ -289,7 +361,9 @@ function refreshStartStats() {
 
 async function startGame() {
   const pool = filterSpotsByDifficulty(app.allSpots, app.difficulty);
-  const picked = sampleRoundSpots(pool, DESIRED_ROUNDS);
+  const picked = sampleRoundSpots(pool, DESIRED_ROUNDS, Math.random, {
+    playedIds: app.playedIds,
+  });
   if (picked.length === 0) return;
 
   app.rounds = picked;
@@ -375,6 +449,7 @@ function submitCurrentRound(fromTimeout = false) {
     timedOut: timedOutWithoutPin,
   };
   app.results.push(record);
+  markSpotPlayed(spot.id);
 
   showRoundResult(record);
 }
@@ -399,6 +474,35 @@ function showRoundResult(record) {
 
   dom.resSpotTitle.textContent = record.spot.title;
   dom.resSpotDistrict.textContent = record.spot.district ? `所属区域：${record.spot.district}` : '';
+  if (dom.resSpotCredit) {
+    const credit = formatSpotCredits(record.spot);
+    dom.resSpotCredit.innerHTML = '';
+    if (credit.text || credit.badge) {
+      if (credit.badge) {
+        const badgeEl = document.createElement('span');
+        badgeEl.className = `credit-badge${credit.qualityTier === '4k' ? ' tier-4k' : ''}`;
+        badgeEl.textContent = credit.badge;
+        dom.resSpotCredit.appendChild(badgeEl);
+      }
+      if (credit.text) {
+        if (credit.authorUrl) {
+          const a = document.createElement('a');
+          a.href = credit.authorUrl;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = `📸 ${credit.text}`;
+          dom.resSpotCredit.appendChild(a);
+        } else {
+          const span = document.createElement('span');
+          span.textContent = `📸 ${credit.text}`;
+          dom.resSpotCredit.appendChild(span);
+        }
+      }
+      dom.resSpotCredit.classList.remove('hidden');
+    } else {
+      dom.resSpotCredit.classList.add('hidden');
+    }
+  }
   dom.resSpotHint.textContent = record.spot.hint || '';
   dom.resSpotTags.innerHTML = '';
   for (const t of record.spot.tags || []) {
@@ -557,6 +661,9 @@ function bindUI() {
     refreshStartStats();
   });
   dom.btnCopyShare.addEventListener('click', () => copyShareSummary());
+  if (dom.btnResetProgress) {
+    dom.btnResetProgress.addEventListener('click', () => resetPlayedProgress());
+  }
 
   // Keep minimap expanded while actively dragging so pointer leaving dock doesn't shrink it mid-pan
   dom.playMapCanvas.addEventListener('pointerdown', () => dom.minimapDock.classList.add('expanded'));
@@ -581,9 +688,33 @@ function bindUI() {
   });
 }
 
+async function loadActiveCityConfig() {
+  const fallback = {
+    id: DEFAULT_CITY_ID,
+    mapId: 'hethereau_v1',
+    name: '海特洛市',
+    subtitle: '360° HETHEREAU',
+    mapMeta: 'assets/map/map_meta.json',
+    spotsFile: 'data/spots.json',
+    status: 'active',
+  };
+  try {
+    const res = await fetch('./data/cities.json');
+    if (!res.ok) return { cities: [fallback], activeCity: fallback };
+    const payload = await res.json();
+    const list = Array.isArray(payload.cities) && payload.cities.length > 0 ? payload.cities : [fallback];
+    const defaultId = payload.defaultCityId || list[0].id;
+    const active = list.find((c) => c.id === defaultId && c.status !== 'disabled') || list[0];
+    return { cities: list, activeCity: active };
+  } catch (_) {
+    return { cities: [fallback], activeCity: fallback };
+  }
+}
+
 async function boot() {
   initCompass();
   bindUI();
+  app.playedIds = readPlayedIds();
 
   try {
     app.panoViewer = new PanoViewer(dom.panoCanvas, {
@@ -601,16 +732,21 @@ async function boot() {
     app.resultMap = new HethereauMapCanvas(dom.resultMapCanvas, { interactive: false });
     app.summaryMap = new HethereauMapCanvas(dom.summaryMapCanvas, { interactive: false });
 
+    const { cities, activeCity } = await loadActiveCityConfig();
+    app.cities = cities;
+    app.activeCity = activeCity;
+
     const [metaRes, spotsRes] = await Promise.all([
-      fetch('./assets/map/map_meta.json'),
-      fetch('./data/spots.json'),
+      fetch(`./${activeCity.mapMeta}`),
+      fetch(`./${activeCity.spotsFile}`),
     ]);
-    if (!metaRes.ok) throw new Error('无法加载海特洛地图元数据 assets/map/map_meta.json');
-    if (!spotsRes.ok) throw new Error('无法加载题库 data/spots.json');
+    if (!metaRes.ok) throw new Error(`无法加载地图元数据 ${activeCity.mapMeta}`);
+    if (!spotsRes.ok) throw new Error(`无法加载题库 ${activeCity.spotsFile}`);
 
     app.mapMeta = await metaRes.json();
     const spotsPayload = await spotsRes.json();
-    app.allSpots = Array.isArray(spotsPayload.spots) ? spotsPayload.spots : [];
+    const rawSpots = Array.isArray(spotsPayload.spots) ? spotsPayload.spots : [];
+    app.allSpots = filterSpotsByCity(rawSpots, activeCity.id);
 
     const mapUrl = `./${app.mapMeta.image}`;
     await Promise.all([

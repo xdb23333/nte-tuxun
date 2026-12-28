@@ -14,9 +14,21 @@ export const DIFFICULTY_META = {
   troll: { key: 'troll', label: '阴间整人', shortLabel: '整人' },
 };
 
+export const QUALITY_TIER_META = {
+  standard: { key: 'standard', label: '标准画质', badge: null },
+  hd: { key: 'hd', label: '高清画质', badge: '高清重拍' },
+  '4k': { key: '4k', label: '4K 超清', badge: '4K 超清' },
+};
+
 export function getDifficultyLabel(difficulty) {
   const key = typeof difficulty === 'string' ? difficulty : 'normal';
   return (DIFFICULTY_META[key] && DIFFICULTY_META[key].shortLabel) || '中等';
+}
+
+export function filterSpotsByCity(spots, cityId = 'hethereau') {
+  if (!Array.isArray(spots)) return [];
+  if (!cityId || cityId === 'all') return spots.slice();
+  return spots.filter((s) => (s.city || 'hethereau') === cityId);
 }
 
 export function filterSpotsByDifficulty(spots, difficulty = 'all') {
@@ -91,19 +103,114 @@ export function formatHeadingDeg(headingDeg) {
   return `${Math.round(norm) % 360}°`;
 }
 
+function shuffleCopy(list, rng = Math.random) {
+  const arr = list.slice();
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 /**
  * 从题库中无放回随机抽取 min(desiredRounds, spots.length) 道题目（Fisher-Yates）。
+ * 当传入 options.playedIds 时，优先从未玩过的点位抽取；不足时再从已玩点位随机补齐。
  */
-export function sampleRoundSpots(spots, desiredRounds = 5, rng = Math.random) {
+export function sampleRoundSpots(spots, desiredRounds = 5, rng = Math.random, options = {}) {
   if (!Array.isArray(spots) || spots.length === 0 || desiredRounds <= 0) {
     return [];
   }
-  const pool = spots.slice();
-  for (let i = pool.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
+  const targetCount = Math.min(desiredRounds, spots.length);
+  const rawPlayed = options && options.playedIds;
+  const playedSet =
+    rawPlayed instanceof Set
+      ? rawPlayed
+      : Array.isArray(rawPlayed)
+        ? new Set(rawPlayed)
+        : null;
+
+  if (!playedSet || playedSet.size === 0) {
+    return shuffleCopy(spots, rng).slice(0, targetCount);
   }
-  return pool.slice(0, Math.min(desiredRounds, pool.length));
+
+  const unplayed = [];
+  const played = [];
+  for (const s of spots) {
+    if (playedSet.has(s.id)) {
+      played.push(s);
+    } else {
+      unplayed.push(s);
+    }
+  }
+
+  const picked = shuffleCopy(unplayed, rng).slice(0, targetCount);
+  if (picked.length < targetCount) {
+    const need = targetCount - picked.length;
+    picked.push(...shuffleCopy(played, rng).slice(0, need));
+  }
+  return picked;
+}
+
+/**
+ * 统计指定题池的已探索进度（仅计算当前仍存在于题池中的点位 ID）。
+ */
+export function computeExplorationStats(spots, playedIds) {
+  const totalCount = Array.isArray(spots) ? spots.length : 0;
+  if (totalCount === 0) {
+    return { playedCount: 0, totalCount: 0, remainingCount: 0, percent: 0 };
+  }
+  const playedSet =
+    playedIds instanceof Set
+      ? playedIds
+      : Array.isArray(playedIds)
+        ? new Set(playedIds)
+        : new Set();
+  let playedCount = 0;
+  for (const s of spots) {
+    if (playedSet.has(s.id)) playedCount += 1;
+  }
+  return {
+    playedCount,
+    totalCount,
+    remainingCount: Math.max(0, totalCount - playedCount),
+    percent: Math.round((playedCount / totalCount) * 100),
+  };
+}
+
+/**
+ * 仅允许安全的 https:// 作者主页链接，防止 XSS。
+ */
+export function sanitizeAuthorUrl(url) {
+  if (typeof url !== 'string') return null;
+  const s = url.trim();
+  if (!s || s.length > 300 || !s.startsWith('https://')) return null;
+  if (/\s/.test(s)) return null;
+  return s;
+}
+
+/**
+ * 格式化点位的双署名（点位发现者 + 高画质重拍摄影师）与画质徽章。
+ */
+export function formatSpotCredits(spot) {
+  if (!spot || typeof spot !== 'object') {
+    return { text: '', badge: null, qualityTier: 'standard', authorUrl: null };
+  }
+  const discoveredBy = typeof spot.discoveredBy === 'string' ? spot.discoveredBy.trim() : '';
+  const capturedBy = typeof spot.capturedBy === 'string' ? spot.capturedBy.trim() : '';
+  const qualityTier = QUALITY_TIER_META[spot.qualityTier] ? spot.qualityTier : 'standard';
+  const badge = QUALITY_TIER_META[qualityTier].badge;
+  const authorUrl = sanitizeAuthorUrl(spot.authorUrl);
+
+  let text = '';
+  if (discoveredBy && capturedBy && discoveredBy !== capturedBy) {
+    text = `点位发现：${discoveredBy} · 摄影：${capturedBy}`;
+  } else if (capturedBy) {
+    text = `摄影 / 出题：${capturedBy}`;
+  } else if (discoveredBy) {
+    text = `出题：${discoveredBy}`;
+  }
+
+  return { text, badge, qualityTier, authorUrl };
 }
 
 /**

@@ -76,6 +76,10 @@
           <div class="v" id="statSpotCount">--</div>
         </div>
         <div class="stat-tile">
+          <div class="k">海特洛探索度</div>
+          <div class="v accent" id="statExploration">--</div>
+        </div>
+        <div class="stat-tile">
           <div class="k">本局轮数</div>
           <div class="v" id="statRoundCount">--</div>
         </div>
@@ -130,8 +134,11 @@
       <button class="btn btn-primary btn-lg" id="btnStartGame" disabled>正在加载海特洛地图与题库...</button>
 
       <div class="start-footer">
-        <span>美术与地图素材归属 Perfect World / Hotta Studio · 非商用粉丝同人作品</span>
-        <a href="./editor.html">本地录题工作台 →</a>
+        <span>美术与地图素材归属 Perfect World / Hotta Studio · GPL-3.0 粉丝非商用开源</span>
+        <div class="start-footer-links">
+          <button class="btn-link hidden" id="btnResetProgress" type="button">重置探索记录</button>
+          <a href="./editor.html">本地录题工作台 →</a>
+        </div>
       </div>
     </div>
   </div>
@@ -159,6 +166,7 @@
         <div class="meta-card">
           <h3 id="resSpotTitle">--</h3>
           <div style="color: var(--muted); font-size: 12px;" id="resSpotDistrict"></div>
+          <div class="credit-row hidden" id="resSpotCredit"></div>
           <div style="margin-top: 8px; color: #cbd5e1;" id="resSpotHint"></div>
           <div class="tag-list" id="resSpotTags"></div>
         </div>

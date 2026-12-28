@@ -197,7 +197,7 @@ button, input, select, textarea {
 }
 
 .start-card {
-  width: 560px; max-width: 100%; max-height: calc(100vh - 32px); overflow-y: auto;
+  width: 610px; max-width: 100%; max-height: calc(100vh - 32px); overflow-y: auto;
   background: rgba(13, 19, 34, 0.94);
   border: 1px solid var(--border-strong);
   border-radius: 22px; padding: 28px 28px 22px;
@@ -219,15 +219,16 @@ button, input, select, textarea {
 .start-desc { font-size: 14px; color: var(--muted); line-height: 1.65; }
 
 .stat-grid {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
 }
 .stat-tile {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 12px; padding: 12px;
+  border-radius: 12px; padding: 11px 12px;
 }
 .stat-tile .k { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
-.stat-tile .v { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat-tile .v { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat-tile .v.accent { color: var(--accent); }
 
 .mode-row {
   display: flex; flex-direction: column; gap: 8px;
@@ -273,11 +274,48 @@ button, input, select, textarea {
   background: rgba(251, 113, 133, 0.12); border-color: rgba(251, 113, 133, 0.45);
   color: #fecdd3;
 }
+.notice-banner.success {
+  background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.4);
+  color: #a7f3d0;
+}
 
 .start-footer {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);
   font-size: 11px; color: var(--muted);
+}
+.start-footer-links {
+  display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+}
+.btn-link {
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--muted); font-size: 11px; text-decoration: underline;
+  transition: color 0.15s ease;
+}
+.btn-link:hover { color: var(--accent); }
+
+.credit-row {
+  margin-top: 6px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  font-size: 12px; color: #bae6fd;
+}
+.credit-row a {
+  color: #7dd3fc; text-decoration: none; font-weight: 600;
+}
+.credit-row a:hover { text-decoration: underline; }
+.credit-badge {
+  display: inline-flex; align-items: center;
+  padding: 2px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 700;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+.credit-badge.tier-4k {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
+}
 }
 .start-footer a { color: var(--accent); text-decoration: none; }
 .start-footer a:hover { text-decoration: underline; }
