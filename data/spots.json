@@ -525,6 +525,26 @@
         "Delta加油站",
         "整人"
       ]
+    },
+    {
+      "id": "spot_amusement_tunnel_01",
+      "title": "乐园岛桥北铁道山洞",
+      "district": "海特洛主城区 · 海滨东段",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228125234.webp",
+      "x": 0.6154,
+      "y": 0.4253,
+      "northOffsetDeg": 0.6,
+      "minPitchDeg": -28.7,
+      "maxPitchDeg": 39.9,
+      "hint": "全封闭的砖墙拱顶铁道隧道，两侧挂着成对冷白灯管与电缆管线；唯一能推理出精确位置的线索是结合罗盘观察轨道走势——隧道呈东北偏东 ↔ 西南偏西微弯穿山，正好位于乐园岛跨海桥北端桥头下方",
+      "difficulty": "troll",
+      "tags": [
+        "铁道山洞",
+        "隧道",
+        "罗盘推理",
+        "整人"
+      ]
     }
   ]
 }
