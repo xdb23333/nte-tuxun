@@ -392,6 +392,25 @@
         "电玩店",
         "街角"
       ]
+    },
+    {
+      "id": "spot_sorei_tower_01",
+      "title": "索雷伊路地标高塔西门广场",
+      "district": "海特洛主城区 · 索雷伊路",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228101753.webp",
+      "x": 0.5639,
+      "y": 0.2425,
+      "northOffsetDeg": 355.9,
+      "minPitchDeg": -20.5,
+      "maxPitchDeg": 21.6,
+      "hint": "正东紧邻海特洛标志性的巨型红钢蓝玻圆锥高塔入口，西侧隔马路是红色立面大楼，正北方向远望雪山主峰",
+      "difficulty": "easy",
+      "tags": [
+        "地标高塔",
+        "索雷伊路",
+        "广场"
+      ]
     }
   ]
 }
