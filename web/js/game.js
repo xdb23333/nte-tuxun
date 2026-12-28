@@ -57,6 +57,10 @@ const dom = {
   btnShowHint: document.getElementById('btnShowHint'),
   btnBackMenu: document.getElementById('btnBackMenu'),
   hintBox: document.getElementById('hintBox'),
+  mobileMapFab: document.getElementById('mobileMapFab'),
+  btnMobileMapOpen: document.getElementById('btnMobileMapOpen'),
+  btnMobileQuickSubmit: document.getElementById('btnMobileQuickSubmit'),
+  btnMobileMapClose: document.getElementById('btnMobileMapClose'),
   minimapDock: document.getElementById('minimapDock'),
   playMapCanvas: document.getElementById('playMapCanvas'),
   btnFocusCity: document.getElementById('btnFocusCity'),
@@ -299,6 +303,17 @@ function startTimer() {
   }, 1000);
 }
 
+function setMobileMapOpen(open) {
+  if (!dom.minimapDock) return;
+  dom.minimapDock.classList.toggle('mobile-open', Boolean(open));
+  if (dom.mobileMapFab) {
+    dom.mobileMapFab.classList.toggle('hidden', app.phase !== 'playing' || Boolean(open));
+  }
+  if (open && app.playMap) {
+    setTimeout(() => app.playMap.resize(true), 260);
+  }
+}
+
 function setPhase(phase) {
   app.phase = phase;
   dom.startOverlay.classList.toggle('hidden', phase !== 'start');
@@ -308,6 +323,8 @@ function setPhase(phase) {
   dom.compassWrap.classList.toggle('hidden', !inPlay);
   dom.playingHud.classList.toggle('hidden', !inPlay);
   dom.minimapDock.classList.toggle('hidden', !inPlay);
+  if (dom.minimapDock) dom.minimapDock.classList.remove('mobile-open');
+  if (dom.mobileMapFab) dom.mobileMapFab.classList.toggle('hidden', !inPlay);
 }
 
 function refreshDifficultyPills() {
@@ -443,6 +460,8 @@ async function beginRound(index) {
 
   dom.pinStatus.textContent = '请在地图上点击选点';
   dom.btnSubmitGuess.disabled = true;
+  if (dom.btnMobileMapOpen) dom.btnMobileMapOpen.textContent = '🗺️ 打开海特洛地图插旗';
+  if (dom.btnMobileQuickSubmit) dom.btnMobileQuickSubmit.classList.add('hidden');
   dom.hintBox.classList.add('hidden');
   if (typeof spot.hint === 'string' && spot.hint.trim()) {
     dom.btnShowHint.classList.remove('hidden');
@@ -834,6 +853,15 @@ function bindUI() {
   });
 
   dom.btnFocusCity.addEventListener('click', () => app.playMap.resetFocus());
+  if (dom.btnMobileMapOpen) {
+    dom.btnMobileMapOpen.addEventListener('click', () => setMobileMapOpen(true));
+  }
+  if (dom.btnMobileMapClose) {
+    dom.btnMobileMapClose.addEventListener('click', () => setMobileMapOpen(false));
+  }
+  if (dom.btnMobileQuickSubmit) {
+    dom.btnMobileQuickSubmit.addEventListener('click', () => submitCurrentRound(false));
+  }
   dom.btnPinMap.addEventListener('click', () => {
     const pinned = dom.minimapDock.classList.toggle('pinned');
     dom.btnPinMap.classList.toggle('active', pinned);
@@ -965,6 +993,8 @@ async function boot() {
         app.currentPin = pt;
         dom.pinStatus.textContent = `已选点 (${(pt.x * 100).toFixed(1)}%, ${(pt.y * 100).toFixed(1)}%)`;
         dom.btnSubmitGuess.disabled = false;
+        if (dom.btnMobileMapOpen) dom.btnMobileMapOpen.textContent = '📍 修改地图选点';
+        if (dom.btnMobileQuickSubmit) dom.btnMobileQuickSubmit.classList.remove('hidden');
       },
     });
     app.resultMap = new HethereauMapCanvas(dom.resultMapCanvas, { interactive: false });

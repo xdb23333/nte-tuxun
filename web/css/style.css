@@ -81,8 +81,9 @@ button, input, select, textarea {
 
 /* ====== Fullscreen Panorama Stage ====== */
 #panoCanvas {
-  position: fixed; inset: 0; width: 100vw; height: 100vh; display: block;
+  position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block;
   cursor: grab; background: #05070d;
+  touch-action: none;
 }
 #panoCanvas.dragging { cursor: grabbing; }
 
@@ -175,7 +176,10 @@ button, input, select, textarea {
 .map-canvas {
   width: 100%; height: 100%; display: block;
   cursor: crosshair;
+  touch-action: none;
 }
+.mobile-only { display: none; }
+.mobile-map-fab { display: none; }
 .map-canvas.dragging { cursor: grabbing; }
 .minimap-footer {
   padding: 8px 10px; background: rgba(7, 10, 18, 0.85);
@@ -560,6 +564,96 @@ button, input, select, textarea {
 .field-help { font-size: 11px; color: var(--muted); line-height: 1.45; }
 
 @media (max-width: 960px) {
-  .result-shell { grid-template-columns: 1fr; grid-template-rows: 1.1fr 1fr; height: calc(100vh - 24px); }
+  .result-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: 42% 1fr;
+    height: calc(100dvh - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+  .result-side { padding: 14px; overflow-y: auto; }
   .editor-grid { grid-template-columns: 1fr; grid-template-rows: 160px 1fr 320px; }
+}
+
+@media (max-width: 768px) {
+  .mobile-only { display: inline-flex; }
+
+  .compass-wrap {
+    top: max(10px, env(safe-area-inset-top));
+    width: 230px; height: 34px;
+  }
+  .compass-tick { font-size: 11px; }
+  .compass-tick.cardinal { font-size: 12px; }
+
+  .hud-top-left {
+    top: calc(max(10px, env(safe-area-inset-top)) + 42px);
+    left: 10px; right: 10px;
+    gap: 6px;
+  }
+  .hud-bar {
+    padding: 7px 12px; gap: 10px; width: fit-content; max-width: 100%;
+  }
+  .hud-val { font-size: 15px; }
+  .hud-actions .btn-sm { padding: 5px 9px; font-size: 11px; }
+  .hint-box { max-width: 100%; font-size: 12px; }
+
+  /* Hide desktop minimap by default on mobile; slide up as spacious bottom sheet when open */
+  .mobile-map-fab {
+    position: fixed;
+    left: 12px; right: 12px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 16;
+    display: flex; gap: 8px;
+  }
+  .mobile-map-fab .btn { flex: 1; padding: 12px 14px; font-size: 14px; border-radius: 14px; box-shadow: var(--shadow); }
+  .mobile-map-fab.hidden { display: none; }
+
+  #btnPinMap { display: none; }
+  .minimap-dock {
+    left: 0; right: 0; bottom: 0;
+    width: 100vw; height: 68dvh;
+    border-radius: 18px 18px 0 0;
+    border-left: none; border-right: none; border-bottom: none;
+    opacity: 1;
+    padding-bottom: env(safe-area-inset-bottom);
+    transform: translateY(105%);
+    pointer-events: none;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .minimap-dock:hover,
+  .minimap-dock.expanded,
+  .minimap-dock.pinned {
+    width: 100vw; height: 68dvh;
+  }
+  .minimap-dock.mobile-open {
+    transform: translateY(0);
+    pointer-events: auto;
+    z-index: 22;
+  }
+  .minimap-footer { padding: 10px 12px; }
+  .minimap-footer .btn-primary { padding: 11px 14px; font-size: 14px; }
+
+  .overlay {
+    padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  }
+  .start-card {
+    padding: 20px 16px 16px;
+    border-radius: 18px; gap: 12px;
+    max-height: calc(100dvh - 20px);
+  }
+  .start-title { font-size: 24px; }
+  .start-desc { font-size: 13px; line-height: 1.55; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .stat-tile { padding: 9px 10px; }
+  .stat-tile .v { font-size: 15px; }
+  .diff-pills { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .mode-pills { grid-template-columns: 1fr; gap: 8px; }
+  .start-footer { flex-direction: column; align-items: flex-start; gap: 6px; }
+
+  .pack-card { padding: 14px; height: calc(100dvh - 20px); }
+  .pack-controls { grid-template-columns: 1fr; }
+  .pack-footer { flex-direction: column; align-items: stretch; }
+  .pack-footer-actions { justify-content: flex-end; }
+
+  .score-big { font-size: 32px; }
+  .side-actions.share-grid { grid-template-columns: 1fr 1fr; }
 }

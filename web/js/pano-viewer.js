@@ -136,22 +136,50 @@ export class PanoViewer {
 
   _bindEvents() {
     const c = this.canvas;
+    this._pointers = new Map();
+    this._pinchDist = 0;
+
     this._onPointerDown = (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      this._dragging = true;
-      this._lastX = e.clientX;
-      this._lastY = e.clientY;
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.state.vx = 0;
       this.state.vy = 0;
-      c.classList.add('dragging');
       try {
         c.setPointerCapture(e.pointerId);
       } catch (_) {
         // ignore synthetic events
       }
+      if (this._pointers.size === 1) {
+        this._dragging = true;
+        this._lastX = e.clientX;
+        this._lastY = e.clientY;
+        this._pinchDist = 0;
+        c.classList.add('dragging');
+      } else if (this._pointers.size === 2) {
+        this._dragging = false;
+        const pts = Array.from(this._pointers.values());
+        this._pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      }
     };
+
     this._onPointerMove = (e) => {
-      if (!this._dragging) return;
+      if (!this._pointers.has(e.pointerId)) return;
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (this._pointers.size === 2) {
+        const pts = Array.from(this._pointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (this._pinchDist > 12 && dist > 12) {
+          const ratio = this._pinchDist / dist;
+          const maxFov = this.state.lockPitch ? this._maxLockedFov() : 100;
+          this.state.fov = Math.max(26, Math.min(maxFov, this.state.fov * ratio));
+          this._clampPitch();
+        }
+        this._pinchDist = dist;
+        return;
+      }
+
+      if (!this._dragging || this._pointers.size !== 1) return;
       const dx = e.clientX - this._lastX;
       const dy = e.clientY - this._lastY;
       this._lastX = e.clientX;
@@ -164,10 +192,26 @@ export class PanoViewer {
       this.state.vy = dy * sens * 0.36;
       this._clampPitch();
     };
-    this._onPointerEnd = () => {
-      this._dragging = false;
-      c.classList.remove('dragging');
+
+    this._onPointerEnd = (e) => {
+      if (e && e.pointerId !== undefined) {
+        this._pointers.delete(e.pointerId);
+      } else {
+        this._pointers.clear();
+      }
+      if (this._pointers.size === 1) {
+        const remaining = Array.from(this._pointers.values())[0];
+        this._dragging = true;
+        this._lastX = remaining.x;
+        this._lastY = remaining.y;
+        this._pinchDist = 0;
+      } else {
+        this._dragging = false;
+        this._pinchDist = 0;
+        c.classList.remove('dragging');
+      }
     };
+
     this._onWheel = (e) => {
       e.preventDefault();
       const maxFov = this.state.lockPitch ? this._maxLockedFov() : 100;

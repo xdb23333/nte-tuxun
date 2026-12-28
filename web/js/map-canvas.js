@@ -45,24 +45,67 @@ export class HethereauMapCanvas {
 
   _bindEvents() {
     const c = this.canvas;
+    this._pointers = new Map();
+    this._pinchDist = 0;
+    this._pinchMid = null;
+    this._hadPinch = false;
+
     this._onPointerDown = (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      this._dragging = true;
-      this._downX = e.clientX;
-      this._downY = e.clientY;
-      this._lastX = e.clientX;
-      this._lastY = e.clientY;
-      this._movedDist = 0;
-      c.classList.add('dragging');
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
       try {
         c.setPointerCapture(e.pointerId);
       } catch (_) {
         // ignore
       }
+      if (this._pointers.size === 1) {
+        this._dragging = true;
+        this._hadPinch = false;
+        this._downX = e.clientX;
+        this._downY = e.clientY;
+        this._lastX = e.clientX;
+        this._lastY = e.clientY;
+        this._movedDist = 0;
+        this._pinchDist = 0;
+        this._pinchMid = null;
+        c.classList.add('dragging');
+      } else if (this._pointers.size === 2) {
+        this._dragging = false;
+        this._hadPinch = true;
+        const pts = Array.from(this._pointers.values());
+        this._pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        this._pinchMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      }
     };
 
     this._onPointerMove = (e) => {
-      if (!this._dragging || !this.img) return;
+      if (!this._pointers.has(e.pointerId) || !this.img) return;
+      const prev = this._pointers.get(e.pointerId);
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: prev.type });
+
+      if (this._pointers.size === 2) {
+        const pts = Array.from(this._pointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+        if (this._pinchMid) {
+          this.offsetX += mid.x - this._pinchMid.x;
+          this.offsetY += mid.y - this._pinchMid.y;
+          this._clampPan();
+        }
+        if (this._pinchDist > 12 && dist > 12) {
+          const rect = c.getBoundingClientRect();
+          const sx = mid.x - rect.left;
+          const sy = mid.y - rect.top;
+          this.zoomAt(sx, sy, dist / this._pinchDist);
+        } else {
+          this.render();
+        }
+        this._pinchDist = dist;
+        this._pinchMid = mid;
+        return;
+      }
+
+      if (!this._dragging || this._pointers.size !== 1) return;
       const dx = e.clientX - this._lastX;
       const dy = e.clientY - this._lastY;
       this._lastX = e.clientX;
@@ -75,11 +118,31 @@ export class HethereauMapCanvas {
     };
 
     this._onPointerUp = (e) => {
-      if (!this._dragging) return;
+      const wasDragging = this._dragging;
+      const hadPinch = this._hadPinch;
+      const pType = e.pointerType;
+      this._pointers.delete(e.pointerId);
+
+      if (this._pointers.size === 1) {
+        const rem = Array.from(this._pointers.values())[0];
+        this._dragging = true;
+        this._lastX = rem.x;
+        this._lastY = rem.y;
+        this._pinchDist = 0;
+        this._pinchMid = null;
+        return;
+      }
+
       this._dragging = false;
+      this._pinchDist = 0;
+      this._pinchMid = null;
+      this._hadPinch = false;
       c.classList.remove('dragging');
+
+      if (!wasDragging || hadPinch) return;
+      const tapThreshold = pType === 'touch' ? 11 : 6;
       const totalTravel = Math.hypot(e.clientX - this._downX, e.clientY - this._downY);
-      if (this.interactive && this.img && this._movedDist <= 6 && totalTravel <= 6) {
+      if (this.interactive && this.img && this._movedDist <= tapThreshold && totalTravel <= tapThreshold) {
         const rect = c.getBoundingClientRect();
         const sx = e.clientX - rect.left;
         const sy = e.clientY - rect.top;
@@ -92,9 +155,19 @@ export class HethereauMapCanvas {
       }
     };
 
-    this._onPointerCancel = () => {
-      this._dragging = false;
-      c.classList.remove('dragging');
+    this._onPointerCancel = (e) => {
+      if (e && e.pointerId !== undefined) {
+        this._pointers.delete(e.pointerId);
+      } else {
+        this._pointers.clear();
+      }
+      if (this._pointers.size === 0) {
+        this._dragging = false;
+        this._pinchDist = 0;
+        this._pinchMid = null;
+        this._hadPinch = false;
+        c.classList.remove('dragging');
+      }
     };
 
     this._onWheel = (e) => {

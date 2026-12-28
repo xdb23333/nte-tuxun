@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>异环街溜子之战·海特洛市</title>
   <link rel="stylesheet" href="./web/css/style.css" />
 </head>
@@ -43,13 +43,20 @@
     <div class="hint-box hidden" id="hintBox"></div>
   </div>
 
-  <!-- 右下角海特洛互动小地图 -->
+  <!-- 手机端底部悬浮地图开关（仅小屏显示） -->
+  <div class="mobile-map-fab hidden" id="mobileMapFab">
+    <button class="btn btn-primary" id="btnMobileMapOpen" type="button">🗺️ 打开海特洛地图插旗</button>
+    <button class="btn btn-primary hidden" id="btnMobileQuickSubmit" type="button">✅ 确认提交</button>
+  </div>
+
+  <!-- 右下角海特洛互动小地图（手机端为底部抽屉） -->
   <div class="minimap-dock hidden" id="minimapDock">
     <div class="minimap-header">
       <div class="minimap-title">海特洛市大地图 · 点击插旗</div>
       <div class="minimap-tools">
         <button class="btn btn-sm" id="btnFocusCity" title="回到海特洛主城区">聚焦城区</button>
         <button class="btn btn-sm" id="btnPinMap" title="锁定/取消大图尺寸">锁定大图</button>
+        <button class="btn btn-sm mobile-only" id="btnMobileMapClose" type="button">收起</button>
       </div>
     </div>
     <div class="minimap-canvas-wrap">
