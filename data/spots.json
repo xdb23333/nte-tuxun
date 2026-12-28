@@ -724,6 +724,25 @@
         "斑马线",
         "绿墙坡"
       ]
+    },
+    {
+      "id": "spot_juanyerong_court_01",
+      "title": "卷叶榕大道北侧棕楼小区篮球场",
+      "district": "海特洛西岸 · 卷叶榕大道北侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228134006.webp",
+      "x": 0.3368,
+      "y": 0.3401,
+      "northOffsetDeg": 357.7,
+      "minPitchDeg": -24.6,
+      "maxPitchDeg": 24.4,
+      "hint": "棕色墙面居民楼合围的高架小区中庭，正北有一座墨绿色铁丝网围起来的露天篮球场与木长椅，关键线索藏在正西两栋棕楼之间——隔街正对樱花簇拥的红砖校园教学楼（对应大地图西侧学校图标）",
+      "difficulty": "hard",
+      "tags": [
+        "小区篮球场",
+        "棕楼中庭",
+        "校园线索"
+      ]
     }
   ]
 }
