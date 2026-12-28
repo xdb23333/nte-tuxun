@@ -449,6 +449,44 @@
         "高架桥下",
         "草坪"
       ]
+    },
+    {
+      "id": "spot_flamingo_rail_01",
+      "title": "愿木坡北侧铁道绿铁皮屋顶",
+      "district": "海特洛主城区 · 弗拉明戈大道东侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228115448.webp",
+      "x": 0.605,
+      "y": 0.3135,
+      "northOffsetDeg": 347.3,
+      "minPitchDeg": -22.8,
+      "maxPitchDeg": 22.5,
+      "hint": "脚下是大片绿色波纹铁皮屋顶，正南绿坡山顶露出愿木坡发光蓝树一角与隧道口，正北可见雪山、高塔与东岸跨海高架，西侧红砖楼挂着蓝色 Logiet 招牌",
+      "difficulty": "normal",
+      "tags": [
+        "绿屋顶",
+        "高空视野",
+        "铁道"
+      ]
+    },
+    {
+      "id": "spot_flamingo_north_01",
+      "title": "弗拉明戈北侧「爆米花事务所」樱花弯巷",
+      "district": "海特洛主城区 · 弗拉明戈大道",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228115616.webp",
+      "x": 0.5841,
+      "y": 0.3289,
+      "northOffsetDeg": 5.7,
+      "minPitchDeg": -28.4,
+      "maxPitchDeg": 29.1,
+      "hint": "铺满粉色樱花花瓣的弧形小巷，街角圆弧楼上是「爆米花事务所」与「绯闻万事屋」招牌并停着红色小踏板，南侧紧贴混凝土高挡墙",
+      "difficulty": "hard",
+      "tags": [
+        "樱花弯巷",
+        "爆米花事务所",
+        "街角店铺"
+      ]
     }
   ]
 }
