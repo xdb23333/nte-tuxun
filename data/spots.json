@@ -487,6 +487,25 @@
         "爆米花事务所",
         "街角店铺"
       ]
+    },
+    {
+      "id": "spot_croc_clock_02",
+      "title": "鳄鱼钟大道樱花熊下沉广场",
+      "district": "海特洛主城区 · 鳄鱼钟大道",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228124155.webp",
+      "x": 0.5478,
+      "y": 0.3662,
+      "northOffsetDeg": 355.3,
+      "minPitchDeg": -28.1,
+      "maxPitchDeg": 44.6,
+      "hint": "高楼环抱的商业下沉广场，正北宽大黑石阶旁立着一只粉色樱花熊雕塑，东侧是绿植棚顶玻璃精品店，西侧是弧形绿篱挡墙与红砖地坪，抬头可环视四周市中心摩天楼群",
+      "difficulty": "hard",
+      "tags": [
+        "下沉广场",
+        "樱花熊",
+        "双层全景"
+      ]
     }
   ]
 }
