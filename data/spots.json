@@ -373,6 +373,25 @@
         "室内舞台",
         "音乐"
       ]
+    },
+    {
+      "id": "spot_juanyerong_02",
+      "title": "卷叶榕大道高架铁道红色电玩街角",
+      "district": "海特洛主城区 · 卷叶榕大道",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228101241.webp",
+      "x": 0.2948,
+      "y": 0.384,
+      "northOffsetDeg": 4.9,
+      "minPitchDeg": -22.0,
+      "maxPitchDeg": 22.6,
+      "hint": "高架铁道与青绿色过街天桥旁的十字路口，街角是醒目的红色发光灯带电玩店（门口可见兔子像素箭头灯牌与游戏机），路对面斑马线紧邻斜向高架桥",
+      "difficulty": "hard",
+      "tags": [
+        "高架铁道",
+        "电玩店",
+        "街角"
+      ]
     }
   ]
 }
