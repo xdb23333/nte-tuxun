@@ -1,0 +1,18 @@
+{
+  "image": "vid_20261228140031.webp",
+  "mode": "spherical_ba_hud_masked",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 289.9,
+  "sourceCount": 18,
+  "estimatedFocalPx": 1010.4,
+  "estimatedHFOVDeg": 87.1,
+  "estimatedVFOVDeg": 56.2,
+  "medianAngularErrDeg": 0.596,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 722,
+  "validBottomPx": 1264,
+  "maxPitchDeg": 26.5,
+  "minPitchDeg": -21.1,
+  "sourceVideo": "2026-12-28 14-00-31.mp4"
+}
