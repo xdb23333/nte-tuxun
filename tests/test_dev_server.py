@@ -187,6 +187,7 @@ class TestDevServer(unittest.TestCase):
                     "capturedBy": "摄影大佬",
                     "authorUrl": "https://space.bilibili.com/12345",
                     "qualityTier": "4k",
+                    "hints": ["第一条提示", "第二条提示"],
                 }
             ],
         }
@@ -206,6 +207,7 @@ class TestDevServer(unittest.TestCase):
                     "y": 0.5,
                     "authorUrl": "javascript:alert(1)",
                     "qualityTier": "8k_invalid",
+                    "hints": "not-a-list",
                 }
             ],
         }
@@ -213,6 +215,7 @@ class TestDevServer(unittest.TestCase):
         self.assertIn("city", errs)
         self.assertIn("authorUrl", errs)
         self.assertIn("qualityTier", errs)
+        self.assertIn("hints", errs)
 
 
 if __name__ == "__main__":

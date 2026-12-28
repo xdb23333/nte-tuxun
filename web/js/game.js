@@ -22,6 +22,7 @@ import {
   formatHeadingDeg,
   formatSpotCredits,
   getDifficultyLabel,
+  getSpotAssistantHints,
   sampleRoundSpots,
 } from './scoring.js';
 
@@ -54,9 +55,15 @@ const dom = {
   hudTimerWrap: document.getElementById('hudTimerWrap'),
   hudTimer: document.getElementById('hudTimer'),
   btnResetPano: document.getElementById('btnResetPano'),
-  btnShowHint: document.getElementById('btnShowHint'),
   btnBackMenu: document.getElementById('btnBackMenu'),
-  hintBox: document.getElementById('hintBox'),
+  yermuAssistant: document.getElementById('yermuAssistant'),
+  yermuBubble: document.getElementById('yermuBubble'),
+  yermuBubbleBody: document.getElementById('yermuBubbleBody'),
+  yermuProgress: document.getElementById('yermuProgress'),
+  btnYermuClose: document.getElementById('btnYermuClose'),
+  btnYermuMore: document.getElementById('btnYermuMore'),
+  btnYermuHint: document.getElementById('btnYermuHint'),
+  yermuPill: document.getElementById('yermuPill'),
   mobileMapFab: document.getElementById('mobileMapFab'),
   btnMobileMapOpen: document.getElementById('btnMobileMapOpen'),
   btnMobileQuickSubmit: document.getElementById('btnMobileQuickSubmit'),
@@ -145,6 +152,9 @@ const app = {
   roundToken: 0,
   results: [],
   currentPin: null,
+  currentHints: [],
+  revealedHintCount: 0,
+  yermuBubbleOpen: false,
   timerLeft: TIMED_SECONDS,
   timerHandle: null,
   panoViewer: null,
@@ -332,8 +342,102 @@ function setPhase(phase) {
   dom.compassWrap.classList.toggle('hidden', !inPlay);
   dom.playingHud.classList.toggle('hidden', !inPlay);
   dom.minimapDock.classList.toggle('hidden', !inPlay);
+  if (dom.yermuAssistant) dom.yermuAssistant.classList.toggle('hidden', !inPlay);
   if (dom.minimapDock) dom.minimapDock.classList.remove('mobile-open');
   if (dom.mobileMapFab) dom.mobileMapFab.classList.toggle('hidden', !inPlay);
+}
+
+function triggerYermuAnim(cls) {
+  if (!dom.btnYermuHint) return;
+  dom.btnYermuHint.classList.remove('pop', 'troll-shake');
+  void dom.btnYermuHint.offsetWidth;
+  dom.btnYermuHint.classList.add(cls);
+}
+
+function renderYermuAssistant() {
+  if (!dom.yermuAssistant) return;
+  const spot = app.rounds[app.currentIndex];
+  const isTroll = Boolean(spot && spot.difficulty === 'troll');
+  const total = app.currentHints.length;
+  const revealed = Math.min(app.revealedHintCount, total);
+
+  if (dom.yermuPill) {
+    dom.yermuPill.classList.toggle('troll', isTroll);
+    if (isTroll) {
+      dom.yermuPill.textContent = revealed > 0 ? '😈 别点啦没有提示' : '😈 点我试试？';
+    } else if (revealed === 0) {
+      dom.yermuPill.textContent = `💡 点我拿提示 0/${total}`;
+    } else if (revealed < total) {
+      dom.yermuPill.textContent = `💡 线索 ${revealed}/${total} · 再点加码`;
+    } else {
+      dom.yermuPill.textContent = app.yermuBubbleOpen ? `💡 线索 ${total}/${total} (收起)` : `💡 查看线索 ${total}/${total}`;
+    }
+  }
+
+  if (!dom.yermuBubble || !dom.yermuBubbleBody) return;
+  dom.yermuBubble.classList.toggle('troll', isTroll);
+  dom.yermuBubble.classList.toggle('hidden', !app.yermuBubbleOpen || revealed === 0);
+  if (!app.yermuBubbleOpen || revealed === 0) return;
+
+  dom.yermuBubbleBody.innerHTML = '';
+  if (isTroll) {
+    const line = document.createElement('div');
+    line.className = 'yermu-hint-line troll';
+    line.textContent = app.currentHints[0] || '我在整你还想要提示？';
+    dom.yermuBubbleBody.appendChild(line);
+    if (dom.yermuProgress) dom.yermuProgress.textContent = '整人难度 · 拒绝剧透';
+    if (dom.btnYermuMore) dom.btnYermuMore.classList.add('hidden');
+    return;
+  }
+
+  for (let i = 0; i < revealed; i += 1) {
+    const line = document.createElement('div');
+    line.className = `yermu-hint-line${i === 1 ? ' second' : ''}`;
+    const tag = document.createElement('span');
+    tag.className = 'yermu-hint-tag';
+    tag.textContent = i === 0 ? '线索 1' : '进阶线索 2';
+    line.appendChild(tag);
+    line.appendChild(document.createTextNode(app.currentHints[i]));
+    dom.yermuBubbleBody.appendChild(line);
+  }
+
+  if (dom.yermuProgress) {
+    dom.yermuProgress.textContent = `已解锁线索 ${revealed} / ${total}`;
+  }
+  if (dom.btnYermuMore) {
+    dom.btnYermuMore.classList.toggle('hidden', revealed >= total);
+  }
+}
+
+function handleYermuClick(forceNext = false) {
+  const spot = app.rounds[app.currentIndex];
+  if (!spot) return;
+  const isTroll = spot.difficulty === 'troll';
+  const total = app.currentHints.length;
+
+  if (isTroll) {
+    app.revealedHintCount = 1;
+    app.yermuBubbleOpen = true;
+    triggerYermuAnim('troll-shake');
+    renderYermuAssistant();
+    return;
+  }
+
+  if (!app.yermuBubbleOpen && app.revealedHintCount > 0 && !forceNext) {
+    app.yermuBubbleOpen = true;
+    triggerYermuAnim('pop');
+    renderYermuAssistant();
+    return;
+  }
+
+  if (app.revealedHintCount < total) {
+    app.revealedHintCount += 1;
+    app.yermuBubbleOpen = true;
+    triggerYermuAnim('pop');
+  } else if (!forceNext) {
+    app.yermuBubbleOpen = !app.yermuBubbleOpen;
+  }
+  renderYermuAssistant();
 }
 
 function refreshDifficultyPills() {
@@ -471,13 +575,10 @@ async function beginRound(index) {
   dom.btnSubmitGuess.disabled = true;
   if (dom.btnMobileMapOpen) dom.btnMobileMapOpen.textContent = '🗺️ 打开海特洛地图插旗';
   if (dom.btnMobileQuickSubmit) dom.btnMobileQuickSubmit.classList.add('hidden');
-  dom.hintBox.classList.add('hidden');
-  if (typeof spot.hint === 'string' && spot.hint.trim()) {
-    dom.btnShowHint.classList.remove('hidden');
-    dom.hintBox.textContent = `线索：${spot.hint}`;
-  } else {
-    dom.btnShowHint.classList.add('hidden');
-  }
+  app.currentHints = getSpotAssistantHints(spot);
+  app.revealedHintCount = 0;
+  app.yermuBubbleOpen = false;
+  renderYermuAssistant();
 
   app.playMap.clearOverlays();
   app.playMap.setInteractive(true);
@@ -895,7 +996,18 @@ function bindUI() {
 
   dom.btnStartGame.addEventListener('click', () => startGame());
   dom.btnResetPano.addEventListener('click', () => app.panoViewer.resetView());
-  dom.btnShowHint.addEventListener('click', () => dom.hintBox.classList.toggle('hidden'));
+  if (dom.btnYermuHint) {
+    dom.btnYermuHint.addEventListener('click', () => handleYermuClick(false));
+  }
+  if (dom.btnYermuMore) {
+    dom.btnYermuMore.addEventListener('click', () => handleYermuClick(true));
+  }
+  if (dom.btnYermuClose) {
+    dom.btnYermuClose.addEventListener('click', () => {
+      app.yermuBubbleOpen = false;
+      renderYermuAssistant();
+    });
+  }
   dom.btnBackMenu.addEventListener('click', () => {
     app.roundToken += 1;
     stopTimer();

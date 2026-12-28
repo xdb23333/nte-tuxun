@@ -5,6 +5,7 @@
 export const PERFECT_RADIUS = 0.008;
 export const DECAY_RATE = 7.5;
 export const MAX_ROUND_SCORE = 5000;
+export const TROLL_HINT_TEXT = '我在整你还想要提示？';
 
 export const DIFFICULTY_META = {
   all: { key: 'all', label: '全部混抽', shortLabel: '全部' },
@@ -23,6 +24,34 @@ export const QUALITY_TIER_META = {
 export function getDifficultyLabel(difficulty) {
   const key = typeof difficulty === 'string' ? difficulty : 'normal';
   return (DIFFICULTY_META[key] && DIFFICULTY_META[key].shortLabel) || '中等';
+}
+
+/**
+ * 获取曳尔沐 AI 小助手对当前点位的两条渐进提示。
+ * 整人难度（troll）强制返回两条嘲讽文案。
+ */
+export function getSpotAssistantHints(spot) {
+  if (!spot || typeof spot !== 'object') return [];
+  if ((spot.difficulty || 'normal') === 'troll') {
+    return [TROLL_HINT_TEXT, TROLL_HINT_TEXT];
+  }
+  const cleanList = Array.isArray(spot.hints)
+    ? spot.hints.map((h) => (typeof h === 'string' ? h.trim() : '')).filter(Boolean).slice(0, 2)
+    : [];
+  if (cleanList.length >= 2) {
+    return cleanList;
+  }
+  const fallback = typeof spot.hint === 'string' ? spot.hint.trim() : '';
+  if (cleanList.length === 1) {
+    if (fallback && fallback !== cleanList[0]) {
+      return [cleanList[0], fallback];
+    }
+    return cleanList;
+  }
+  if (fallback) {
+    return [fallback];
+  }
+  return ['转一圈看看四周的招牌、建筑轮廓和顶部罗盘方向吧～'];
 }
 
 export function filterSpotsByCity(spots, cityId = 'hethereau') {

@@ -211,3 +211,27 @@ test('challenge token encodes/decodes Chinese nicknames, deduplicates, and handl
   assert.match(shareWithLink, /同题 PK 链接/);
   assert.ok(shareWithLink.includes(url));
 });
+
+test('getSpotAssistantHints returns 2 hints for normal spots and forces troll sass on troll spots', async () => {
+  const { getSpotAssistantHints, TROLL_HINT_TEXT } = await import('../web/js/scoring.js');
+  assert.deepEqual(
+    getSpotAssistantHints({
+      difficulty: 'normal',
+      hints: ['第一条轻提示', '第二条进阶提示'],
+      hint: '完整解析',
+    }),
+    ['第一条轻提示', '第二条进阶提示'],
+  );
+  assert.deepEqual(
+    getSpotAssistantHints({
+      difficulty: 'troll',
+      hints: ['就算写了提示也应该被拦掉'],
+      hint: '秘密',
+    }),
+    [TROLL_HINT_TEXT, TROLL_HINT_TEXT],
+  );
+  assert.deepEqual(
+    getSpotAssistantHints({ difficulty: 'easy', hint: '兜底老提示' }),
+    ['兜底老提示'],
+  );
+});

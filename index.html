@@ -37,10 +37,27 @@
     </div>
     <div class="hud-actions">
       <button class="btn btn-sm" id="btnResetPano">重置视角</button>
-      <button class="btn btn-sm hidden" id="btnShowHint">查看线索提示</button>
       <button class="btn btn-sm" id="btnBackMenu">返回首页</button>
     </div>
-    <div class="hint-box hidden" id="hintBox"></div>
+  </div>
+
+  <!-- 左下角 曳尔沐 AI 小助手（点击获取渐进线索提示） -->
+  <div class="yermu-assistant hidden" id="yermuAssistant">
+    <div class="yermu-bubble hidden" id="yermuBubble" role="status" aria-live="polite">
+      <div class="yermu-bubble-head">
+        <span class="yermu-name">✨ 曳尔沐 · AI小助手</span>
+        <button class="yermu-close" id="btnYermuClose" type="button" title="收起提示">✕</button>
+      </div>
+      <div class="yermu-bubble-body" id="yermuBubbleBody"></div>
+      <div class="yermu-bubble-foot">
+        <span class="yermu-progress" id="yermuProgress">线索 0 / 2</span>
+        <button class="btn btn-sm yermu-next-btn hidden" id="btnYermuMore" type="button">再要一条提示 →</button>
+      </div>
+    </div>
+    <button class="yermu-avatar-btn" id="btnYermuHint" type="button" title="点击向曳尔沐获取线索提示">
+      <img src="./assets/ui/yermu_chibi.webp" alt="曳尔沐 AI 小助手" class="yermu-avatar-img" draggable="false" />
+      <span class="yermu-pill" id="yermuPill">💡 点我拿提示 0/2</span>
+    </button>
   </div>
 
   <!-- 手机端底部悬浮地图开关（仅小屏显示） -->

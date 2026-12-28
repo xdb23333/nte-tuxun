@@ -119,6 +119,14 @@ def validate_spots_payload(payload: Any) -> list[str]:
             errors.append(f"{prefix}.city: 必须是非空字符串")
         if "hint" in spot and not isinstance(spot["hint"], str):
             errors.append(f"{prefix}.hint: 必须是字符串")
+        if "hints" in spot:
+            hints = spot["hints"]
+            if (
+                not isinstance(hints, list)
+                or len(hints) > 5
+                or not all(isinstance(h, str) and len(h) <= 300 for h in hints)
+            ):
+                errors.append(f"{prefix}.hints: 必须是最多 5 条、每条不超过 300 字的字符串数组")
         if "difficulty" in spot and spot["difficulty"] not in ("easy", "normal", "hard", "troll"):
             errors.append(f"{prefix}.difficulty: 仅支持 easy / normal / hard / troll")
         if "discoveredBy" in spot and (not isinstance(spot["discoveredBy"], str) or len(spot["discoveredBy"]) > 64):
