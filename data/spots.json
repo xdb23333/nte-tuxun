@@ -506,6 +506,25 @@
         "樱花熊",
         "双层全景"
       ]
+    },
+    {
+      "id": "spot_cape_east_01",
+      "title": "海角广场东侧后巷垃圾桶死角",
+      "district": "海特洛主城区 · 海角广场东侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228125003.webp",
+      "x": 0.5803,
+      "y": 0.4261,
+      "northOffsetDeg": 2.3,
+      "minPitchDeg": -28.6,
+      "maxPitchDeg": 32.6,
+      "hint": "三面被灰墙和黑框百叶窗围死的背街死角，脚边堆着两个绿色垃圾桶和黑垃圾袋；唯一的破局线索是西南巷口露出的红色「Delta」顶棚加油站、棕榈树与海滨高塔",
+      "difficulty": "troll",
+      "tags": [
+        "垃圾桶死角",
+        "Delta加油站",
+        "整人"
+      ]
     }
   ]
 }
