@@ -704,6 +704,26 @@
         "绿框玻璃门",
         "双层全景"
       ]
+    },
+    {
+      "id": "spot_greenwall_junction_01",
+      "title": "绿墙坡北口高架桥下黄围挡斑马线",
+      "district": "海特洛西岸 · 绿墙坡北侧",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228133733.webp",
+      "x": 0.3628,
+      "y": 0.359,
+      "northOffsetDeg": 351.1,
+      "minPitchDeg": -26.3,
+      "maxPitchDeg": 24.3,
+      "hint": "高架立交与墨绿色铁道桥正下方的丁字路口斑马线，正北路口立着醒目的黄色「>>」箭头工地围挡，东北方远眺 PINK PAWS 高楼，南侧紧贴绿墙坡青苔编织纹石砖挡墙与外置折返铁楼梯",
+      "difficulty": "normal",
+      "tags": [
+        "高架桥下",
+        "黄围挡",
+        "斑马线",
+        "绿墙坡"
+      ]
     }
   ]
 }
