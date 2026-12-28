@@ -823,6 +823,26 @@
         "光伏板",
         "钢铁水塔"
       ]
+    },
+    {
+      "id": "spot_z42_delta_01",
+      "title": "Z42环海公路立交旁 Delta 加油站",
+      "district": "海特洛西岸 · Z42环海公路西段",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261228143148.webp",
+      "x": 0.2669,
+      "y": 0.4505,
+      "northOffsetDeg": 356.8,
+      "minPitchDeg": -26.2,
+      "maxPitchDeg": 25.9,
+      "hint": "立交高架与铁道桥西侧的红色「Delta」加油站与「Cheese Gen」便利店，站前铺着醒目的橙白路面和红白防撞护栏，东侧路边还有一块指向「↑ 未闻潮浦」的蓝色公路指路牌（位于 Z42 环海公路西段立交旁）",
+      "difficulty": "easy",
+      "tags": [
+        "加油站",
+        "Delta",
+        "立交高架",
+        "路牌线索"
+      ]
     }
   ]
 }
