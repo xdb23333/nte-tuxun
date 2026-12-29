@@ -1,0 +1,22 @@
+{
+  "image": "vid_20261228233114.webp",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 547.6,
+  "sourceCount": 16,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedHFOVDeg": 80.1,
+  "estimatedVFOVDeg": 50.5,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 546,
+  "validBottomPx": 1053,
+  "maxPitchDeg": 42.0,
+  "minPitchDeg": -2.5,
+  "wrapSeamMeanDiff": 12.13,
+  "sourceVideo": "2026-12-28 23-31-14.mp4"
+}
