@@ -1,0 +1,16 @@
+{
+  "image": "vid_20261229110700.webp",
+  "mode": "slit_ring",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 371.5,
+  "sourceCount": 24,
+  "estimatedHFOVDeg": 110.7,
+  "estimatedVFOVDeg": 78.2,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 612,
+  "validBottomPx": 1450,
+  "maxPitchDeg": 34.7,
+  "minPitchDeg": -35.9,
+  "sourceVideo": "2026-12-29 11-07-00.mp4"
+}

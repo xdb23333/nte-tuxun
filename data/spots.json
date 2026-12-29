@@ -1379,6 +1379,60 @@
         "我在整你还想要提示？",
         "我在整你还想要提示？"
       ]
+    },
+    {
+      "id": "spot_banjiao_barrels_01",
+      "title": "半角街东侧石砌高墙与橙白油桶隐蔽后院",
+      "district": "海特洛西岸 · 半角街东",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261229110422.webp",
+      "x": 0.4104,
+      "y": 0.455,
+      "northOffsetDeg": 109.8,
+      "minPitchDeg": -23.6,
+      "maxPitchDeg": 26.0,
+      "hint": "藏在海特洛西岸半角街东侧铁丝网门后的红砖地隐蔽后院，一侧是长满青苔的弧形大石块挡墙和盖着深蓝桌布、堆满橙白油桶的角落，另一侧紧贴灰白建筑后墙，堪称铁网迷宫整人点位",
+      "difficulty": "troll",
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "tags": [
+        "橙白油桶",
+        "石砌高墙",
+        "铁网后院",
+        "究极整人"
+      ],
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ]
+    },
+    {
+      "id": "spot_banjiao_tile_alley_01",
+      "title": "半角街东侧灰瓷砖与红砖死胡同夹缝",
+      "district": "海特洛西岸 · 半角街东",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261229110700.webp",
+      "x": 0.4103,
+      "y": 0.4553,
+      "northOffsetDeg": 248.1,
+      "minPitchDeg": -26.0,
+      "maxPitchDeg": 26.0,
+      "hint": "海特洛西岸半角街东侧窄巷最深处的三面高墙死胡同夹缝，四周被弧形灰白瓷砖墙、深红砖墙和灰蓝水泥矮墙彻底封死，脚下是人字拼红砖地，唯有透过西侧锁着的铁丝网门缝才能窥见外面的一抹粉樱",
+      "difficulty": "troll",
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "tags": [
+        "瓷砖死胡同",
+        "铁网门缝",
+        "人字红砖",
+        "究极整人"
+      ],
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ]
     }
   ]
 }
