@@ -146,11 +146,16 @@ class PullSubmissionsTests(unittest.TestCase):
             self.assertEqual(resolve_api_base("https://override.test/", config_path=cfg), "https://override.test")
 
     def test_traffic_light_gate_and_auto_import_new_and_remake(self):
-        # Gate checks
+        # Gate checks (verify stitch_pano's real `sourceCount` + `horizontalCoverage` keys)
         g_green, _ = evaluate_submission_gate(
-            {"mode": "new"}, {"usedFrames": 14, "blackRatio": 0.0}, {"inliers": 28}, set()
+            {"mode": "new"}, {"sourceCount": 14, "horizontalCoverage": 100.0}, {"inliers": 28}, set()
         )
         self.assertEqual(g_green, "green")
+
+        g_cov_low, _ = evaluate_submission_gate(
+            {"mode": "new"}, {"sourceCount": 14, "horizontalCoverage": 80.0}, {"inliers": 28}, set()
+        )
+        self.assertEqual(g_cov_low, "yellow")
 
         g_yellow, _ = evaluate_submission_gate(
             {"mode": "new"}, {"usedFrames": 12, "blackRatio": 0.0}, {"inliers": 9}, set()

@@ -269,8 +269,15 @@ def format_process_summary(
     if stitch_meta:
         w = stitch_meta.get("width", "?")
         h = stitch_meta.get("height", "?")
-        used = stitch_meta.get("usedFrames", stitch_meta.get("frameCount", "?"))
-        lines.append(f"  全景拼接：✅ 成功 ({w}x{h}, 有效帧 {used})")
+        used = (
+            stitch_meta.get("usedFrames")
+            or stitch_meta.get("sourceCount")
+            or stitch_meta.get("frameCount")
+            or "?"
+        )
+        cov = stitch_meta.get("horizontalCoverage")
+        cov_str = f", 覆盖 {cov}%" if cov is not None else ""
+        lines.append(f"  全景拼接：✅ 成功 ({w}x{h}, 有效帧 {used}{cov_str})")
     else:
         lines.append("  全景拼接：⚠️ 未执行或失败")
 
@@ -318,8 +325,14 @@ def evaluate_submission_gate(
     if not stitch_meta:
         return "red", "全景拼接失败"
 
-    used_frames = int(stitch_meta.get("usedFrames", stitch_meta.get("frameCount", 0)) or 0)
+    used_frames = int(
+        stitch_meta.get("usedFrames")
+        or stitch_meta.get("sourceCount")
+        or stitch_meta.get("frameCount")
+        or 0
+    )
     black_ratio = float(stitch_meta.get("blackRatio", 0.0) or 0.0)
+    horiz_cov = stitch_meta.get("horizontalCoverage")
     mode = str(meta.get("mode", "new"))
 
     if mode == "remake":
@@ -328,6 +341,8 @@ def evaluate_submission_gate(
             return "red", f"找不到要重拍的原题 ID ({target_id})"
         if used_frames < 6:
             return "yellow", f"重拍有效帧偏少 ({used_frames} 帧)，建议人工复核"
+        if horiz_cov is not None and float(horiz_cov) < 92.0:
+            return "yellow", f"重拍水平覆盖不足 ({horiz_cov}%)，建议人工复核"
         if black_ratio > max_black_ratio:
             return "yellow", f"重拍黑边比例偏高 ({black_ratio * 100:.1f}%)，建议人工复核"
         return "green", f"重拍画质达标（有效帧 {used_frames}）"
@@ -343,6 +358,8 @@ def evaluate_submission_gate(
         return "yellow", f"地图匹配内点数偏低 ({inliers} < {min_inliers})，建议在 editor.html 核对坐标"
     if used_frames < 6:
         return "yellow", f"全景有效帧偏少 ({used_frames} 帧)，建议人工看一眼接缝"
+    if horiz_cov is not None and float(horiz_cov) < 92.0:
+        return "yellow", f"全景水平覆盖不足 ({horiz_cov}%)，建议人工复核"
     if black_ratio > max_black_ratio:
         return "yellow", f"全景黑边偏高 ({black_ratio * 100:.1f}%)，建议人工复核"
     return "green", f"拼图与定位全绿（有效帧 {used_frames}，地图内点 {inliers}）"
@@ -450,7 +467,7 @@ def auto_import_staged_submission(
         save_spots_atomic(spots_file, spots_payload)
         imported_id = target_id
     else:
-        suffix = re.sub(r"[^a-zA-Z0-9_]", "", sub_id.replace("sub_", ""))[-14:] or secrets.token_hex(4)
+        suffix = re.sub(r"[^a-zA-Z0-9_]", "", sub_id.replace("sub_", ""))[-14:].lstrip("_") or secrets.token_hex(4)
         spot_id = f"spot_comm_{suffix}"
         while spot_id in existing_ids:
             spot_id = f"spot_comm_{suffix}_{secrets.token_hex(2)}"
