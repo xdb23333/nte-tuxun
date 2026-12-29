@@ -25,6 +25,103 @@ def _imread_bgr(path: Path) -> np.ndarray:
     return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
 
+def _build_neutral_road_image(bgr: np.ndarray) -> np.ndarray:
+    """保留中性灰白路网与建筑轮廓，抑制高饱和度彩色 UI 图标，用于郊区/海边稀疏截图兜底匹配。"""
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    neutral = (hsv[:, :, 1] < 45) & (hsv[:, :, 2] > 35)
+    out = np.zeros_like(gray)
+    out[neutral] = gray[neutral]
+    return cv2.GaussianBlur(out, (3, 3), 0)
+
+
+def _match_by_road_template(
+    shot_bgr: np.ndarray,
+    map_bgr: np.ndarray,
+    left_crop_frac: float = 0.08,
+) -> tuple[np.ndarray, int] | None:
+    """多尺度灰白道路模板匹配兜底，返回 (affine_2x3, pseudo_inliers) 或 None。"""
+    sh, sw = shot_bgr.shape[:2]
+    mh, mw = map_bgr.shape[:2]
+    x_start = int(sw * left_crop_frac)
+    shot_use = shot_bgr[:, x_start:]
+    if shot_use.shape[1] < 64 or shot_use.shape[0] < 64:
+        return None
+
+    rm_map_full = _build_neutral_road_image(map_bgr)
+    rm_shot_full = _build_neutral_road_image(shot_use)
+
+    # Coarse search at 0.25x map resolution for speed
+    coarse_s = 0.25
+    map_c = cv2.resize(rm_map_full, (int(mw * coarse_s), int(mh * coarse_s)), interpolation=cv2.INTER_AREA)
+    best = (-1.0, 1.0, 0, 0)
+    uh, uw = rm_shot_full.shape[:2]
+    # Reject flat black ocean patches where TM_CCOEFF_NORMED divides by near-zero variance
+    map_c_f = map_c.astype(np.float32)
+    map_c_sq = map_c_f * map_c_f
+    for shot_to_map in np.linspace(0.45, 1.55, 23):
+        rel = shot_to_map * coarse_s
+        tw = int(round(uw * rel))
+        th = int(round(uh * rel))
+        if tw < 24 or th < 24 or tw >= map_c.shape[1] or th >= map_c.shape[0]:
+            continue
+        tpl = cv2.resize(rm_shot_full, (tw, th), interpolation=cv2.INTER_AREA).astype(np.float32)
+        tpl_std = float(tpl.std())
+        if tpl_std < 3.0:
+            continue
+        res = cv2.matchTemplate(map_c_f, tpl, cv2.TM_CCOEFF_NORMED)
+        res[~np.isfinite(res)] = -1.0
+        # Compute local mean intensity of map patch matching tpl size; skip pure-black ocean regions
+        patch_mean = cv2.blur(map_c_f, (tw, th))[th // 2 : th // 2 + res.shape[0], tw // 2 : tw // 2 + res.shape[1]]
+        patch_sq = cv2.blur(map_c_sq, (tw, th))[th // 2 : th // 2 + res.shape[0], tw // 2 : tw // 2 + res.shape[1]]
+        patch_var = np.maximum(0.0, patch_sq - patch_mean * patch_mean)
+        res[patch_var < 25.0] = -1.0
+        _, mv, _, ml = cv2.minMaxLoc(res)
+        if mv > best[0]:
+            best = (float(mv), float(shot_to_map), int(ml[0]), int(ml[1]))
+
+    if best[0] < 0.30:
+        return None
+
+    # Fine search around coarse peak at 0.5x map resolution
+    _, rough_s, cx, cy = best
+    fine_s = 0.5
+    map_f = cv2.resize(rm_map_full, (int(mw * fine_s), int(mh * fine_s)), interpolation=cv2.INTER_AREA)
+    px0 = int(cx / coarse_s * fine_s)
+    py0 = int(cy / coarse_s * fine_s)
+    best_f = (-1.0, rough_s, 0, 0)
+    for s_val in np.linspace(max(0.35, rough_s - 0.16), min(1.75, rough_s + 0.16), 13):
+        rel = s_val * fine_s
+        tw = int(round(uw * rel))
+        th = int(round(uh * rel))
+        if tw < 32 or th < 32 or tw >= map_f.shape[1] or th >= map_f.shape[0]:
+            continue
+        pad = 80
+        rx1 = max(0, px0 - pad)
+        ry1 = max(0, py0 - pad)
+        rx2 = min(map_f.shape[1], px0 + tw + pad)
+        ry2 = min(map_f.shape[0], py0 + th + pad)
+        roi_f = map_f[ry1:ry2, rx1:rx2]
+        if roi_f.shape[0] <= th or roi_f.shape[1] <= tw:
+            continue
+        tpl = cv2.resize(rm_shot_full, (tw, th), interpolation=cv2.INTER_AREA)
+        res = cv2.matchTemplate(roi_f, tpl, cv2.TM_CCOEFF_NORMED)
+        res[~np.isfinite(res)] = -1.0
+        _, mv, _, ml = cv2.minMaxLoc(res)
+        if mv > best_f[0]:
+            best_f = (float(mv), float(s_val), rx1 + int(ml[0]), ry1 + int(ml[1]))
+
+    score_f, final_s, ox_f, oy_f = best_f
+    if score_f < 0.34:
+        return None
+
+    tx = ox_f / fine_s - x_start * final_s
+    ty = oy_f / fine_s
+    M = np.array([[final_s, 0.0, tx], [0.0, final_s, ty]], dtype=np.float64)
+    # Encode pseudo-inlier count as rounded correlation * 100 for diagnostics
+    return M, int(round(score_f * 100))
+
+
 def locate_player_on_map(
     shot_path: Path,
     map_path: Path = Path("assets/map/hethereau_map.webp"),
@@ -64,15 +161,51 @@ def locate_player_on_map(
     flann = cv2.FlannBasedMatcher(dict(algorithm=1, trees=5), dict(checks=64))
     matches = flann.knnMatch(des_s, des_m, k=2)
     good = [m for m, n in matches if m.distance < 0.72 * n.distance]
-    if len(good) < 12:
-        raise RuntimeError(f"地图截图与大地图匹配点过少 ({len(good)})，请把地图稍微缩小一些再截。")
 
-    pts_s = np.float32([kp_s[m.queryIdx].pt for m in good]).reshape(-1, 1, 2) / shot_scale
-    pts_m = np.float32([kp_m[m.trainIdx].pt for m in good]).reshape(-1, 1, 2) / map_scale
-    M, inliers = cv2.estimateAffinePartial2D(pts_s, pts_m, method=cv2.RANSAC, ransacReprojThreshold=4.5)
-    if M is None or inliers is None or int(inliers.sum()) < 12:
+    M = None
+    ninl = 0
+    match_method = "sift"
+    if len(good) >= 12:
+        pts_s = np.float32([kp_s[m.queryIdx].pt for m in good]).reshape(-1, 1, 2) / shot_scale
+        pts_m = np.float32([kp_m[m.trainIdx].pt for m in good]).reshape(-1, 1, 2) / map_scale
+        M_cand, inliers = cv2.estimateAffinePartial2D(pts_s, pts_m, method=cv2.RANSAC, ransacReprojThreshold=4.5)
+        if M_cand is not None and inliers is not None and int(inliers.sum()) >= 12:
+            M = M_cand
+            ninl = int(inliers.sum())
+
+    # Fallback 1: mask out high-saturation UI icons on screenshot and retry SIFT
+    if M is None:
+        hsv_s = cv2.cvtColor(shot_small, cv2.COLOR_BGR2HSV)
+        icon_mask = (hsv_s[:, :, 1] >= 45).astype(np.uint8) * 255
+        icon_mask = cv2.dilate(icon_mask, np.ones((9, 9), np.uint8))
+        road_feat_mask = shot_feat_mask.copy()
+        road_feat_mask[icon_mask > 0] = 0
+        sift_sparse = cv2.SIFT_create(nfeatures=6000, contrastThreshold=0.010)
+        kp_s2, des_s2 = sift_sparse.detectAndCompute(shot_gray, road_feat_mask)
+        if des_s2 is not None and len(kp_s2) >= 8:
+            matches2 = flann.knnMatch(des_s2, des_m, k=2)
+            good2 = [m for m, n in matches2 if m.distance < 0.78 * n.distance]
+            if len(good2) >= 8:
+                pts_s2 = np.float32([kp_s2[m.queryIdx].pt for m in good2]).reshape(-1, 1, 2) / shot_scale
+                pts_m2 = np.float32([kp_m[m.trainIdx].pt for m in good2]).reshape(-1, 1, 2) / map_scale
+                M_cand2, inl2 = cv2.estimateAffinePartial2D(pts_s2, pts_m2, method=cv2.RANSAC, ransacReprojThreshold=5.0)
+                if M_cand2 is not None and inl2 is not None and int(inl2.sum()) >= 8:
+                    scale_est = math.hypot(float(M_cand2[0, 0]), float(M_cand2[1, 0]))
+                    rot_deg = abs(math.degrees(math.atan2(float(M_cand2[1, 0]), float(M_cand2[0, 0]))))
+                    if 0.25 <= scale_est <= 2.5 and rot_deg <= 12.0:
+                        M = M_cand2
+                        ninl = int(inl2.sum())
+                        match_method = "sift_no_icons"
+
+    # Fallback 2: multi-scale neutral-gray road template match (coastal/suburban sparse maps)
+    if M is None:
+        tpl_res = _match_by_road_template(shot_bgr, map_bgr, left_crop_frac=0.08)
+        if tpl_res is not None:
+            M, ninl = tpl_res
+            match_method = "road_template"
+
+    if M is None:
         raise RuntimeError("无法将地图截图对齐到海特洛生产大地图。")
-    ninl = int(inliers.sum())
 
     # Warp screenshot into map coordinate space (only inside projected bbox for speed!)
     corners_s = np.float32([[0, 0], [sw, 0], [sw, sh], [0, sh]]).reshape(-1, 1, 2)
@@ -178,6 +311,7 @@ def locate_player_on_map(
         "arrowHeadingDeg": round(heading_deg, 1),
         "suggestedNorthOffsetDeg": round((-heading_deg) % 360.0, 1),
         "inliers": ninl,
+        "matchMethod": match_method,
         "mapWidth": mw,
         "mapHeight": mh,
     }
