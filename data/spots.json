@@ -1569,6 +1569,62 @@
         "篮球场",
         "写字楼"
       ]
+    },
+    {
+      "id": "spot_comm_052438_f75f10",
+      "city": "hethereau",
+      "title": "蓝白格地板霓虹复古游戏厅室内",
+      "district": "海特洛主城区 · 北部",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_052438_f75f10.webp",
+      "x": 0.4103,
+      "y": 0.2301,
+      "northOffsetDeg": 349.7,
+      "minPitchDeg": -29.0,
+      "maxPitchDeg": 29.5,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "藏在海特洛北部街区的复古霓虹街机游戏厅室内，铺满蓝白菱格地板与成排亮屏街机。",
+      "tags": [
+        "玩家投稿",
+        "游戏厅",
+        "室内",
+        "整人"
+      ]
+    },
+    {
+      "id": "spot_comm_053133_ef5bf6",
+      "city": "hethereau",
+      "title": "高架下绿铁网与樱花拐角小巷",
+      "district": "海特洛主城区 · 北部",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_053133_ef5bf6.webp",
+      "x": 0.4454,
+      "y": 0.2272,
+      "northOffsetDeg": 26.7,
+      "minPitchDeg": -28.3,
+      "maxPitchDeg": 28.8,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "高架桥侧边被绿色铁网、花坛和垃圾箱夹出的隐蔽拐角小巷，角落停着红踏板与单车，远处透出一树樱花。",
+      "tags": [
+        "玩家投稿",
+        "背街小巷",
+        "樱花",
+        "整人"
+      ]
     }
   ]
 }
