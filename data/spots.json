@@ -1542,6 +1542,33 @@
         "出租车",
         "樱花"
       ]
+    },
+    {
+      "id": "spot_comm_033132_999899",
+      "city": "hethereau",
+      "title": "写字楼群间露天绿色铁网篮球场",
+      "district": "海特洛主城区 · 中南部",
+      "difficulty": "hard",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_033132_999899.webp",
+      "x": 0.5303,
+      "y": 0.4196,
+      "northOffsetDeg": 351.4,
+      "minPitchDeg": -24.0,
+      "maxPitchDeg": 24.2,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "脚下是一座绿地红边的露天铁网篮球场，旁边能看到透明篮板，四周被玻璃幕墙写字楼紧紧包围。",
+        "在海特洛主城区中南侧的商业办公楼群里，沿着绿围网球场轮廓找找看吧～"
+      ],
+      "hint": "藏在主城区中南侧写字楼群之间的露天绿地红边铁网篮球场。",
+      "tags": [
+        "玩家投稿",
+        "篮球场",
+        "写字楼"
+      ]
     }
   ]
 }

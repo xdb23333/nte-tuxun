@@ -333,12 +333,22 @@ def evaluate_submission_gate(
     )
     black_ratio = float(stitch_meta.get("blackRatio", 0.0) or 0.0)
     horiz_cov = stitch_meta.get("horizontalCoverage")
+    hfov = stitch_meta.get("estimatedHFOVDeg")
+    min_p = stitch_meta.get("minPitchDeg")
+    max_p = stitch_meta.get("maxPitchDeg")
+    ba_diverged = (
+        (hfov is not None and (float(hfov) > 105.0 or float(hfov) < 55.0))
+        or (min_p is not None and float(min_p) < -45.0)
+        or (max_p is not None and float(max_p) > 45.0)
+    )
     mode = str(meta.get("mode", "new"))
 
     if mode == "remake":
         target_id = str(meta.get("remakeSpotId") or "").strip()
         if existing_spot_ids is not None and target_id not in existing_spot_ids:
             return "red", f"找不到要重拍的原题 ID ({target_id})"
+        if ba_diverged:
+            return "yellow", f"3D 拼图视场/俯仰异常 (HFOV={hfov}, pitch=[{min_p},{max_p}])，建议改用 --mode ring 重拼"
         if used_frames < 6:
             return "yellow", f"重拍有效帧偏少 ({used_frames} 帧)，建议人工复核"
         if horiz_cov is not None and float(horiz_cov) < 92.0:
@@ -354,6 +364,8 @@ def evaluate_submission_gate(
     inliers = int(loc.get("inliers", 0) or 0)
     if inliers < 6:
         return "red", f"地图匹配内点数过低 ({inliers} < 6)"
+    if ba_diverged:
+        return "yellow", f"3D 拼图视场/俯仰异常 (HFOV={hfov}, pitch=[{min_p},{max_p}])，建议改用 --mode ring 重拼"
     if inliers < min_inliers:
         return "yellow", f"地图匹配内点数偏低 ({inliers} < {min_inliers})，建议在 editor.html 核对坐标"
     if used_frames < 6:
@@ -591,6 +603,23 @@ def process_pending_submission(
             save_debug=not blind,
             mode=stitch_mode,
         )
+        # If 3D BA diverged (unrealistic HFOV or extreme pitch tilt), auto-fallback to ring mode
+        if stitch_mode == "auto" and stitch_meta:
+            hfov = stitch_meta.get("estimatedHFOVDeg")
+            min_p = stitch_meta.get("minPitchDeg")
+            max_p = stitch_meta.get("maxPitchDeg")
+            if (
+                (hfov is not None and (float(hfov) > 105.0 or float(hfov) < 55.0))
+                or (min_p is not None and float(min_p) < -45.0)
+                or (max_p is not None and float(max_p) > 45.0)
+            ):
+                print("  ⚠️ 检测到 3D BA 视场/俯仰发散，自动切换柱面 Ring 模式重拼...")
+                stitch_meta = stitch_360(
+                    input_dir=frames_dir,
+                    output_path=out_webp,
+                    save_debug=not blind,
+                    mode="ring",
+                )
     except Exception as exc:
         print(f"  ⚠️ 全景拼接异常: {exc}")
 

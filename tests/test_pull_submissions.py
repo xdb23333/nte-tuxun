@@ -157,6 +157,14 @@ class PullSubmissionsTests(unittest.TestCase):
         )
         self.assertEqual(g_cov_low, "yellow")
 
+        g_ba_bad, _ = evaluate_submission_gate(
+            {"mode": "new"},
+            {"sourceCount": 14, "horizontalCoverage": 95.0, "estimatedHFOVDeg": 114.7, "minPitchDeg": -69.2, "maxPitchDeg": 47.5},
+            {"inliers": 66},
+            set(),
+        )
+        self.assertEqual(g_ba_bad, "yellow")
+
         g_yellow, _ = evaluate_submission_gate(
             {"mode": "new"}, {"usedFrames": 12, "blackRatio": 0.0}, {"inliers": 9}, set()
         )
