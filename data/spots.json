@@ -1802,6 +1802,31 @@
       "tags": [
         "玩家投稿"
       ]
+    },
+    {
+      "id": "spot_comm_125158_c5589f",
+      "city": "hethereau",
+      "title": "海特洛街景 · 小逗比2333345投稿",
+      "district": "",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_125158_c5589f.webp",
+      "x": 0.3345,
+      "y": 0.5147,
+      "northOffsetDeg": 252.2,
+      "minPitchDeg": -19.1,
+      "maxPitchDeg": 29.8,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "玩家投稿整人点位，祝你好运～",
+      "tags": [
+        "玩家投稿"
+      ]
     }
   ]
 }
