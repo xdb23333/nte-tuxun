@@ -1433,6 +1433,60 @@
         "我在整你还想要提示？",
         "我在整你还想要提示？"
       ]
+    },
+    {
+      "id": "spot_etd_corridor_01",
+      "title": "异象管理局 ETD 白色磨砂玻璃走廊大厅",
+      "district": "海特洛南外海 · 异象管理局",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/sub_20261229_031615.webp",
+      "x": 0.5422,
+      "y": 0.679,
+      "northOffsetDeg": 4.7,
+      "minPitchDeg": -26.0,
+      "maxPitchDeg": 26.0,
+      "hint": "位于海特洛最南端海上孤岛的异象管理局（ETD）内部走廊大厅，左右对称排布着印有「ETD · ENFORCEMENT TACTICAL DIVISION」与 4/6 号标识的纯白磨砂玻璃自动门隔断，脚下是冷峻的反光镜面深灰地板",
+      "difficulty": "easy",
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "tags": [
+        "异象管理局",
+        "ETD",
+        "室内走廊",
+        "白色磨砂玻璃"
+      ],
+      "hints": [
+        "纯白磨砂玻璃墙上印着醒目的「ETD · ENFORCEMENT TACTICAL DIVISION」，还有冷峻的镜面地板和 4/6 号自动门，整个海特洛只有一处这种机密机构！",
+        "大致方位：离开海特洛主岛往正南海域看，就在最南端那座孤悬海上的专属设施岛里！"
+      ]
+    },
+    {
+      "id": "spot_nw_junkyard_01",
+      "title": "海特洛西北角露天旧车场与红顶车库",
+      "district": "海特洛西北部 · 西岸立交北",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/sub_20261229_032151.webp",
+      "x": 0.3632,
+      "y": 0.2471,
+      "northOffsetDeg": 8.4,
+      "minPitchDeg": -22.6,
+      "maxPitchDeg": 23.2,
+      "hint": "海特洛西北部西岸立交西侧的开阔露天旧车停放场，裂纹水泥坪上散落着老式复古轿车、荧光绿吉普、卡车与黄色挖掘机，西侧是一排低矮红顶铁皮车库，正北可直望雪山主峰，正东远眺海特洛电视塔与市中心天际线",
+      "difficulty": "normal",
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "tags": [
+        "旧车场",
+        "挖掘机",
+        "雪山视野",
+        "红顶车库"
+      ],
+      "hints": [
+        "大片裂纹水泥坪上停满老式复古轿车、荧光绿吉普和黄色挖掘机，旁边是红顶低矮车库；正北能望见大雪山，往东远眺则是海特洛电视塔和主城天际线～",
+        "大致方位：海特洛主城区西北偏外围、靠近高架干道西侧的空旷片区！"
+      ]
     }
   ]
 }
