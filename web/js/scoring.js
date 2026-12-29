@@ -141,6 +141,65 @@ function shuffleCopy(list, rng = Math.random) {
   return arr;
 }
 
+function hashString32(str) {
+  let h = 2166136261 >>> 0;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 获取东八区（北京时间 UTC+8）当前日期键 YYYY-MM-DD，保证全球玩家同一天拿到相同每日考卷。
+ */
+export function getChinaDateKey(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const ts = Number.isFinite(d.getTime()) ? d.getTime() : Date.now();
+  const shifted = new Date(ts + 8 * 3600 * 1000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * 基于日期键确定性抽取每日挑战 5 道点位（先按 id 稳定排序再 seeded Fisher-Yates 洗牌）。
+ */
+export function sampleDailySpots(spots, dateKey = getChinaDateKey(), desiredRounds = 5) {
+  if (!Array.isArray(spots) || spots.length === 0 || desiredRounds <= 0) {
+    return [];
+  }
+  const stable = spots
+    .filter((s) => s && typeof s.id === 'string')
+    .slice()
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (stable.length === 0) return [];
+  const targetCount = Math.min(desiredRounds, stable.length);
+  const seed = hashString32(`nte-tuxun-daily::${dateKey}`);
+  const rng = mulberry32(seed);
+  return shuffleCopy(stable, rng).slice(0, targetCount);
+}
+
+/**
+ * 为每日一考的指定轮次生成稳定的初始镜头朝向，保证全网玩家开局视角一致。
+ */
+export function getDailyInitialHeadingDeg(dateKey, spotId) {
+  const h = hashString32(`nte-tuxun-heading::${dateKey}::${spotId}`);
+  return (h % 3600) / 10;
+}
+
 /**
  * 从题库中无放回随机抽取 min(desiredRounds, spots.length) 道题目（Fisher-Yates）。
  * 当传入 options.playedIds 时，优先从未玩过的点位抽取；不足时再从已玩点位随机补齐。
@@ -253,8 +312,15 @@ export function buildShareText(
   modeLabel = '',
   options = {},
 ) {
-  const header = modeLabel
-    ? `【异环街溜子之战·海特洛市 · ${modeLabel}】`
+  const dailyDateKey =
+    options && typeof options.dailyDateKey === 'string' && options.dailyDateKey.trim()
+      ? options.dailyDateKey.trim()
+      : '';
+  const effectiveLabel = dailyDateKey
+    ? `📅 每日一考 ${dailyDateKey}`
+    : modeLabel;
+  const header = effectiveLabel
+    ? `【异环街溜子之战·海特洛市 · ${effectiveLabel}】`
     : `【异环街溜子之战·海特洛市 360° 挑战】`;
   const lines = [
     header,

@@ -1,0 +1,27 @@
+name = "nte-tuxun-submit"
+main = "src/index.js"
+compatibility_date = "2025-10-01"
+
+[vars]
+# 留空默认允许全部来源 (*)，公测上线后建议改为你的 Cloudflare Pages 域名（支持英文逗号分隔多个）
+# 例如：ALLOWED_ORIGINS = "https://nte-tuxun.pages.dev,https://tuxun.你的域名.com"
+ALLOWED_ORIGINS = ""
+MAX_SUBMISSIONS_PER_HOUR = "3"
+MAX_SUBMISSIONS_PER_DAY = "10"
+# 单次投稿总字节上限（解码后，默认 4.5 MB，约可容纳 14~18 帧全景 + 1 张地图截图）
+MAX_TOTAL_BYTES = "4718592"
+# 单帧解码字节上限（400 KB 解码后约 533 KB Base64，安全低于 D1 单行 1 MB 限制）
+MAX_FRAME_BYTES = "409600"
+# 地图位置截图解码字节上限（680 KB 解码后约 907 KB Base64，安全低于 D1 单行 1 MB 限制）
+MAX_MAP_BYTES = "696320"
+
+# 先执行 `npx wrangler d1 create nte_tuxun_db`，再把返回的 database_id 填到下面
+[[d1_databases]]
+binding = "DB"
+database_name = "nte_tuxun_db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# 纯 Workers + 分片 D1 架构：无需开通 R2，无需绑定信用卡！
+# 必填/推荐密钥（通过 `npx wrangler secret put <NAME>` 设置，绝不写入仓库）：
+#   ADMIN_TOKEN  - 拉取与清理云端投稿的管理员 Bearer Token（建议 32 位以上随机字符串）
+#   IP_SALT      - 用于对投稿者 IP 做加盐 SHA-256 哈希限流的随机盐（数据库绝不存明文 IP）

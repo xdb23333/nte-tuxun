@@ -1,0 +1,50 @@
+-- NTE Tuxun Cloud Submission Schema (Pure Cloudflare D1, Zero R2 / No Credit Card)
+-- Each panorama frame and map screenshot is stored in its own row in submission_files
+-- so every row stays safely under Cloudflare D1's 1 MB row limit.
+
+CREATE TABLE IF NOT EXISTS submissions (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  created_ts INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  mode TEXT NOT NULL,
+  remake_spot_id TEXT,
+  author TEXT NOT NULL,
+  author_url TEXT,
+  difficulty TEXT NOT NULL,
+  quality_tier TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  uid_masked INTEGER NOT NULL DEFAULT 1,
+  blind_review INTEGER NOT NULL DEFAULT 1,
+  note TEXT NOT NULL DEFAULT '',
+  frame_count INTEGER NOT NULL,
+  has_map_shot INTEGER NOT NULL DEFAULT 0,
+  total_kb REAL NOT NULL,
+  ip_hash TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_submissions_status_created
+  ON submissions(status, created_ts DESC);
+
+CREATE TABLE IF NOT EXISTS submission_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  submission_id TEXT NOT NULL,
+  kind TEXT NOT NULL,       -- 'frame' | 'map'
+  seq INTEGER NOT NULL,     -- 1..N for frames, 0 for map
+  ext TEXT NOT NULL,        -- 'jpg' | 'png' | 'webp'
+  data_url TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  FOREIGN KEY (submission_id) REFERENCES submissions(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_submission_files_sub
+  ON submission_files(submission_id, kind, seq);
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip_hash TEXT NOT NULL,
+  created_ts INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_limits_ip_ts
+  ON rate_limits(ip_hash, created_ts DESC);

@@ -235,3 +235,48 @@ test('getSpotAssistantHints returns 2 hints for normal spots and forces troll sa
     ['兜底老提示'],
   );
 });
+
+test('getChinaDateKey uses UTC+8 boundary and sampleDailySpots is deterministic regardless of input order', async () => {
+  const {
+    getChinaDateKey,
+    sampleDailySpots,
+    getDailyInitialHeadingDeg,
+    buildShareText: mkShare,
+  } = await import('../web/js/scoring.js');
+
+  assert.equal(getChinaDateKey(new Date('2026-12-28T15:59:59Z')), '2026-12-28');
+  assert.equal(getChinaDateKey(new Date('2026-12-28T16:00:00Z')), '2026-12-29');
+
+  const pool = Array.from({ length: 20 }, (_, i) => ({
+    id: `spot_${String(i + 1).padStart(2, '0')}`,
+    title: `点位 ${i + 1}`,
+  }));
+  const reversed = pool.slice().reverse();
+
+  const d1a = sampleDailySpots(pool, '2026-12-29', 5).map((s) => s.id);
+  const d1b = sampleDailySpots(reversed, '2026-12-29', 5).map((s) => s.id);
+  const d2 = sampleDailySpots(pool, '2026-12-30', 5).map((s) => s.id);
+
+  assert.equal(d1a.length, 5);
+  assert.equal(new Set(d1a).size, 5);
+  assert.deepEqual(d1a, d1b);
+  assert.notDeepEqual(d1a, d2);
+
+  assert.equal(sampleDailySpots(pool.slice(0, 3), '2026-12-29', 5).length, 3);
+  assert.deepEqual(sampleDailySpots([], '2026-12-29', 5), []);
+
+  const h1 = getDailyInitialHeadingDeg('2026-12-29', 'spot_01');
+  const h2 = getDailyInitialHeadingDeg('2026-12-29', 'spot_01');
+  assert.equal(h1, h2);
+  assert.ok(h1 >= 0 && h1 < 360);
+
+  const shareDaily = mkShare(
+    [{ spot: { title: '海角广场' }, score: 4800, distanceText: '42 m', timedOut: false }],
+    4800,
+    5000,
+    { grade: 'S', label: '海特洛活地图' },
+    '',
+    { dailyDateKey: '2026-12-29' },
+  );
+  assert.match(shareDaily, /每日一考 2026-12-29/);
+});

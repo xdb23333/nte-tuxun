@@ -3,10 +3,10 @@
 
 用法：
   # 批量处理整个录屏目录（已生成过对应 .webp 的会自动跳过）
-  python tools/video_to_pano.py "D:\\录屏文件\\异环图寻题目"
+  python tools/video_to_pano.py "path/to/recordings"
 
   # 单独处理某一条视频并指定输出文件名
-  python tools/video_to_pano.py "D:\\录屏文件\\异环图寻题目\\2026-12-27 17-22-01.mp4" --out assets/panoramas/spot_05.webp
+  python tools/video_to_pano.py "path/to/recordings/clip_360.mp4" --out assets/panoramas/spot_05.webp
 """
 
 from __future__ import annotations

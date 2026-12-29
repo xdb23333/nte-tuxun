@@ -1,0 +1,16 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/assets/panoramas/*
+  Cache-Control: public, max-age=2592000
+
+/assets/map/*
+  Cache-Control: public, max-age=2592000
+
+/assets/ui/*
+  Cache-Control: public, max-age=2592000
+
+/data/*
+  Cache-Control: public, max-age=300, must-revalidate

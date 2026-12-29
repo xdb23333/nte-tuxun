@@ -3,6 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="玩家自制的《异环》海特洛市 360° 真全景图寻小游戏！实拍街景、曳尔沐 AI 渐进提示、全网同卷每日一考、同题 PK 挑战与玩家投稿通道。" />
+  <meta name="theme-color" content="#070b14" />
+  <meta property="og:title" content="异环街溜子之战·海特洛市 | 360° 全景图寻" />
+  <meta property="og:description" content="《异环》海特洛市 360° 真全景图寻！自由环顾街景、靠招牌与罗盘精准插旗，来测测你是不是海特洛活地图！" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070b14'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3Cpolygon points='32,12 40,32 32,28 24,32' fill='%2338bdf8'/%3E%3Cpolygon points='32,52 40,32 32,36 24,32' fill='%23f472b6'/%3E%3Ccircle cx='32' cy='32' r='3.5' fill='%23f8fafc'/%3E%3C/svg%3E" />
   <title>异环街溜子之战·海特洛市</title>
   <link rel="stylesheet" href="./web/css/style.css" />
 </head>
@@ -19,6 +25,7 @@
 
   <!-- 左上角对局状态栏 -->
   <div class="hud-top-left hidden" id="playingHud">
+    <div class="hud-mode-badge hidden" id="hudModeBadge"></div>
     <div class="hud-bar">
       <div class="hud-metric">
         <span class="hud-label">当前轮次</span>
@@ -162,6 +169,13 @@
 
       <div class="start-cta-row">
         <button class="btn btn-primary btn-lg" id="btnStartGame" disabled>正在加载海特洛地图与题库...</button>
+        <button class="btn btn-daily-cta" id="btnStartDaily" type="button" disabled>
+          <span class="daily-cta-main">
+            <strong>📅 今日海特洛每日一考</strong>
+            <span id="dailyDateSubtitle">全网同卷 5 题 · 每天 00:00 刷新</span>
+          </span>
+          <span class="daily-cta-badge" id="dailyStatusBadge">今日未挑战</span>
+        </button>
         <div class="start-secondary-grid">
           <button class="btn btn-secondary-cta" id="btnOpenPackBuilder" type="button" disabled>⚔️ 自选 5 题生成挑战链</button>
           <button class="btn btn-secondary-cta" id="btnOpenContribute" type="button">📸 投稿点位 / 4K 画质重拍</button>
@@ -172,7 +186,7 @@
         <span>美术与地图素材归属 Perfect World / Hotta Studio · GPL-3.0 粉丝非商用开源</span>
         <div class="start-footer-links">
           <button class="btn-link hidden" id="btnResetProgress" type="button">重置探索记录</button>
-          <a href="./editor.html">本地录题工作台 →</a>
+          <a href="./editor.html" id="linkLocalEditor">本地录题工作台 →</a>
         </div>
       </div>
     </div>
@@ -223,7 +237,7 @@
         <canvas id="summaryMapCanvas" class="map-canvas"></canvas>
       </div>
       <div class="result-side">
-        <div class="brand-pill">本局探索完结</div>
+        <div class="brand-pill" id="sumHeaderBadge">本局探索完结</div>
         <div class="grade-row">
           <div class="grade-badge" id="sumGrade">S</div>
           <div>

@@ -22,13 +22,17 @@ import {
   formatDistanceMeters,
   formatHeadingDeg,
   formatSpotCredits,
+  getChinaDateKey,
+  getDailyInitialHeadingDeg,
   getDifficultyLabel,
   getSpotAssistantHints,
+  sampleDailySpots,
   sampleRoundSpots,
 } from './scoring.js';
 
 const BEST_STORAGE_KEY = 'nte_tuxun_best_v1';
 const PROGRESS_STORAGE_KEY = 'nte_tuxun_progress_v1';
+const DAILY_STORAGE_KEY = 'nte_tuxun_daily_v1';
 const DEFAULT_CITY_ID = 'hethereau';
 const DESIRED_ROUNDS = 5;
 const TIMED_SECONDS = 60;
@@ -50,6 +54,7 @@ const dom = {
   compassTrack: document.getElementById('compassTrack'),
   compassDeg: document.getElementById('compassDeg'),
   playingHud: document.getElementById('playingHud'),
+  hudModeBadge: document.getElementById('hudModeBadge'),
   hudRound: document.getElementById('hudRound'),
   hudScore: document.getElementById('hudScore'),
   hudTimerDivider: document.getElementById('hudTimerDivider'),
@@ -89,6 +94,10 @@ const dom = {
   btnExitChallenge: document.getElementById('btnExitChallenge'),
   poolNotice: document.getElementById('poolNotice'),
   btnStartGame: document.getElementById('btnStartGame'),
+  btnStartDaily: document.getElementById('btnStartDaily'),
+  dailyDateSubtitle: document.getElementById('dailyDateSubtitle'),
+  dailyStatusBadge: document.getElementById('dailyStatusBadge'),
+  linkLocalEditor: document.getElementById('linkLocalEditor'),
   btnOpenPackBuilder: document.getElementById('btnOpenPackBuilder'),
   btnOpenContribute: document.getElementById('btnOpenContribute'),
   roundResultOverlay: document.getElementById('roundResultOverlay'),
@@ -106,6 +115,7 @@ const dom = {
   btnNextRound: document.getElementById('btnNextRound'),
   summaryOverlay: document.getElementById('summaryOverlay'),
   summaryMapCanvas: document.getElementById('summaryMapCanvas'),
+  sumHeaderBadge: document.getElementById('sumHeaderBadge'),
   sumGrade: document.getElementById('sumGrade'),
   sumGradeLabel: document.getElementById('sumGradeLabel'),
   sumScoreLine: document.getElementById('sumScoreLine'),
@@ -146,6 +156,8 @@ const app = {
   timedMode: false,
   incomingChallenge: null, // decoded from ?challenge=...
   activeChallenge: null,   // challenge used in current run
+  activeDailyDateKey: null, // YYYY-MM-DD when playing Daily Challenge
+  preloadedImageUrls: new Set(),
   packSelectedIds: [],
   contribTargetSpot: null, // optional spot targeted for 4K remake
   rounds: [],
@@ -223,6 +235,71 @@ function writeBestScore(score, maxScore, difficulty = 'all') {
     localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(store));
   } catch (_) {
     // ignore private browsing quota errors
+  }
+}
+
+function readDailyRecord(dateKey) {
+  try {
+    const raw = localStorage.getItem(DAILY_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.dateKey === dateKey && Number.isFinite(parsed.score)) {
+      return parsed;
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeDailyRecord(dateKey, score, maxScore, gradeInfo) {
+  try {
+    const prev = readDailyRecord(dateKey);
+    const bestScore = prev ? Math.max(prev.score, score) : score;
+    const bestGrade = prev && prev.score > score ? { grade: prev.grade, label: prev.label } : gradeInfo;
+    localStorage.setItem(
+      DAILY_STORAGE_KEY,
+      JSON.stringify({
+        dateKey,
+        score: bestScore,
+        maxScore,
+        grade: bestGrade.grade,
+        label: bestGrade.label,
+        attempts: (prev && Number.isFinite(prev.attempts) ? prev.attempts : 0) + 1,
+        updatedAt: Date.now(),
+      }),
+    );
+  } catch (_) {
+    // ignore storage errors
+  }
+}
+
+function preloadSpotPanorama(spot) {
+  if (!spot || typeof spot.image !== 'string' || !spot.image) return;
+  const url = `./${spot.image}`;
+  if (app.preloadedImageUrls.has(url)) return;
+  app.preloadedImageUrls.add(url);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+  } catch (_) {
+    // non-fatal background prefetch
+  }
+}
+
+function updateHudModeBadge() {
+  if (!dom.hudModeBadge) return;
+  if (app.activeDailyDateKey) {
+    dom.hudModeBadge.className = 'hud-mode-badge';
+    dom.hudModeBadge.textContent = `📅 今日每日一考 · ${app.activeDailyDateKey}`;
+  } else if (app.activeChallenge) {
+    dom.hudModeBadge.className = 'hud-mode-badge pk';
+    const who = app.activeChallenge.challengerName ? ` @${app.activeChallenge.challengerName}` : '';
+    dom.hudModeBadge.textContent = `⚔️ 同题 PK 挑战${who}`;
+  } else {
+    dom.hudModeBadge.className = 'hud-mode-badge hidden';
+    dom.hudModeBadge.textContent = '';
   }
 }
 
@@ -482,6 +559,26 @@ function refreshStartStats() {
     dom.btnOpenPackBuilder.disabled = totalN === 0;
   }
 
+  if (dom.btnStartDaily) {
+    const todayKey = getChinaDateKey();
+    const dailyRounds = Math.min(DESIRED_ROUNDS, totalN);
+    dom.btnStartDaily.disabled = totalN === 0;
+    if (dom.dailyDateSubtitle) {
+      dom.dailyDateSubtitle.textContent =
+        totalN > 0 ? `${todayKey} · 全网同卷 ${dailyRounds} 题（北京时间 00:00 刷新）` : '题库加载中...';
+    }
+    if (dom.dailyStatusBadge) {
+      const rec = readDailyRecord(todayKey);
+      if (rec) {
+        dom.dailyStatusBadge.textContent = `今日最佳 ${rec.score} · ${rec.grade}`;
+        dom.dailyStatusBadge.classList.add('done');
+      } else {
+        dom.dailyStatusBadge.textContent = '今日未挑战';
+        dom.dailyStatusBadge.classList.remove('done');
+      }
+    }
+  }
+
   if (app.incomingChallenge && dom.challengeBanner && dom.challengeBannerText) {
     const ch = app.incomingChallenge;
     const who = ch.challengerName ? `来自 @${ch.challengerName} 的 ` : '';
@@ -534,6 +631,7 @@ function refreshStartStats() {
 }
 
 async function startGame() {
+  app.activeDailyDateKey = null;
   if (app.incomingChallenge && app.incomingChallenge.spots.length > 0) {
     app.activeChallenge = app.incomingChallenge;
     app.timedMode = Boolean(app.incomingChallenge.timedMode);
@@ -559,6 +657,19 @@ async function startGame() {
   await beginRound(0);
 }
 
+async function startDailyChallenge() {
+  const dateKey = getChinaDateKey();
+  const picked = sampleDailySpots(app.allSpots, dateKey, DESIRED_ROUNDS);
+  if (picked.length === 0) return;
+
+  app.activeChallenge = null;
+  app.activeDailyDateKey = dateKey;
+  app.rounds = picked;
+  app.currentIndex = 0;
+  app.results = [];
+  await beginRound(0);
+}
+
 async function beginRound(index) {
   const token = ++app.roundToken;
   app.currentIndex = index;
@@ -568,6 +679,7 @@ async function beginRound(index) {
   const spot = app.rounds[index];
 
   setPhase('playing');
+  updateHudModeBadge();
   dom.hudRound.textContent = `${index + 1} / ${app.rounds.length}`;
   const cumScore = app.results.reduce((acc, r) => acc + r.score, 0);
   dom.hudScore.textContent = String(cumScore);
@@ -587,11 +699,14 @@ async function beginRound(index) {
   app.playMap.resetFocus();
 
   try {
+    const initialHeadingDeg = app.activeDailyDateKey
+      ? getDailyInitialHeadingDeg(app.activeDailyDateKey, spot.id)
+      : Math.random() * 360;
     const loadRes = await app.panoViewer.loadPanorama(`./${spot.image}`, {
       northOffsetDeg: Number(spot.northOffsetDeg) || 0,
       minPitchDeg: Number.isFinite(spot.minPitchDeg) ? spot.minPitchDeg : -21,
       maxPitchDeg: Number.isFinite(spot.maxPitchDeg) ? spot.maxPitchDeg : 21,
-      initialHeadingDeg: Math.random() * 360,
+      initialHeadingDeg,
     });
     if (loadRes && loadRes.superseded) return;
   } catch (err) {
@@ -600,6 +715,7 @@ async function beginRound(index) {
   }
 
   if (token !== app.roundToken || app.phase !== 'playing') return;
+  preloadSpotPanorama(app.rounds[index + 1]);
   startTimer();
 }
 
@@ -642,8 +758,10 @@ function submitCurrentRound(fromTimeout = false) {
 
 function showRoundResult(record) {
   setPhase('round-result');
+  preloadSpotPanorama(app.rounds[app.currentIndex + 1]);
   const diffLabel = getDifficultyLabel(record.spot.difficulty);
-  dom.resRoundBadge.textContent = `第 ${record.roundIndex} / ${app.rounds.length} 轮结算 · ${diffLabel}`;
+  const dailyPrefix = app.activeDailyDateKey ? `每日一考 · ` : '';
+  dom.resRoundBadge.textContent = `${dailyPrefix}第 ${record.roundIndex} / ${app.rounds.length} 轮结算 · ${diffLabel}`;
   dom.resScore.textContent = String(record.score);
   dom.resScoreBar.style.width = '0%';
   requestAnimationFrame(() => {
@@ -722,18 +840,45 @@ function showFinalSummary() {
   const gradeInfo = computeGrade(totalScore, maxTotal);
 
   const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.all;
-  const runLabel = app.activeChallenge ? '同题挑战 PK' : diffInfo.label;
+  const runLabel = app.activeDailyDateKey
+    ? `每日一考 ${app.activeDailyDateKey}`
+    : app.activeChallenge
+      ? '同题挑战 PK'
+      : diffInfo.label;
+  if (dom.sumHeaderBadge) {
+    dom.sumHeaderBadge.textContent = app.activeDailyDateKey
+      ? `📅 今日海特洛每日一考 · ${app.activeDailyDateKey}`
+      : app.activeChallenge
+        ? '⚔️ 同题 PK 挑战完结'
+        : '本局探索完结';
+  }
+  dom.btnPlayAgain.textContent = app.activeDailyDateKey ? '重刷今日考卷' : '再来一局';
   dom.sumGrade.textContent = gradeInfo.grade;
   dom.sumGradeLabel.textContent = gradeInfo.label;
   dom.sumScoreLine.textContent = `总分 ${totalScore} / ${maxTotal}（${runLabel} · ${app.rounds.length} 轮）`;
 
-  const prevBest = !app.activeChallenge ? readBestScore(maxTotal, app.difficulty) : null;
-  const isNewBest = !app.activeChallenge && (!prevBest || totalScore > prevBest.score);
-  if (isNewBest && totalScore > 0) {
-    writeBestScore(totalScore, maxTotal, app.difficulty);
-    dom.sumBestNotice.classList.remove('hidden');
+  if (app.activeDailyDateKey) {
+    const prevDaily = readDailyRecord(app.activeDailyDateKey);
+    writeDailyRecord(app.activeDailyDateKey, totalScore, maxTotal, gradeInfo);
+    if (!prevDaily) {
+      dom.sumBestNotice.textContent = `📅 已完成 ${app.activeDailyDateKey} 每日一考打卡！快发 B 站评论区晒分吧～`;
+      dom.sumBestNotice.classList.remove('hidden');
+    } else if (totalScore > prevDaily.score) {
+      dom.sumBestNotice.textContent = `🎉 刷新今日每日一考最佳成绩（原 ${prevDaily.score} → ${totalScore} 分）！`;
+      dom.sumBestNotice.classList.remove('hidden');
+    } else {
+      dom.sumBestNotice.classList.add('hidden');
+    }
   } else {
-    dom.sumBestNotice.classList.add('hidden');
+    const prevBest = !app.activeChallenge ? readBestScore(maxTotal, app.difficulty) : null;
+    const isNewBest = !app.activeChallenge && (!prevBest || totalScore > prevBest.score);
+    if (isNewBest && totalScore > 0) {
+      writeBestScore(totalScore, maxTotal, app.difficulty);
+      dom.sumBestNotice.textContent = '🎉 刷新个人历史最高分纪录！';
+      dom.sumBestNotice.classList.remove('hidden');
+    } else {
+      dom.sumBestNotice.classList.add('hidden');
+    }
   }
 
   if (dom.sumChallengeResult) {
@@ -827,6 +972,7 @@ async function copyShareSummary() {
   const challengeUrl = getCurrentRunChallengeUrl();
   const text = buildShareText(app.results, totalScore, maxTotal, gradeInfo, modeLabel, {
     challengeUrl,
+    dailyDateKey: app.activeDailyDateKey || '',
   });
   await copyToClipboard(text, '战绩与同题 PK 链接已复制，快去 B 站评论区晒分吧！');
 }
@@ -842,7 +988,11 @@ async function saveShareCardImage() {
   const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
   const gradeInfo = computeGrade(totalScore, maxTotal);
   const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.all;
-  const modeLabel = app.activeChallenge ? '同题 PK 挑战' : diffInfo.label;
+  const modeLabel = app.activeDailyDateKey
+    ? `每日一考 ${app.activeDailyDateKey}`
+    : app.activeChallenge
+      ? '同题 PK 挑战'
+      : diffInfo.label;
   try {
     const cardCanvas = renderShareCardCanvas({
       results: app.results,
@@ -855,7 +1005,8 @@ async function saveShareCardImage() {
       challengeInfo: app.activeChallenge,
       siteHost: window.location.host || '异环街溜子之战',
     });
-    await downloadShareCardPng(cardCanvas, `nte-tuxun-${totalScore}.png`);
+    const prefix = app.activeDailyDateKey ? `nte-tuxun-daily-${app.activeDailyDateKey}` : 'nte-tuxun';
+    await downloadShareCardPng(cardCanvas, `${prefix}-${totalScore}.png`);
     showToast('战绩分享长图已保存！');
   } catch (err) {
     showToast(err.message || '导出战绩图失败');
@@ -991,6 +1142,18 @@ function bindUI() {
   });
 
   dom.btnStartGame.addEventListener('click', () => startGame());
+  if (dom.btnStartDaily) {
+    dom.btnStartDaily.addEventListener('click', () => startDailyChallenge());
+  }
+  // 公测线上环境自动隐藏仅本地可用的录题工作台链接
+  if (dom.linkLocalEditor) {
+    const host = window.location.hostname;
+    const isLocal =
+      window.location.protocol === 'file:' || host === '127.0.0.1' || host === 'localhost';
+    if (!isLocal) {
+      dom.linkLocalEditor.classList.add('hidden');
+    }
+  }
   dom.btnResetPano.addEventListener('click', () => app.panoViewer.resetView());
   if (dom.btnYermuHint) {
     dom.btnYermuHint.addEventListener('click', () => handleYermuClick(false));
@@ -1036,7 +1199,13 @@ function bindUI() {
       beginRound(app.currentIndex + 1);
     }
   });
-  dom.btnPlayAgain.addEventListener('click', () => startGame());
+  dom.btnPlayAgain.addEventListener('click', () => {
+    if (app.activeDailyDateKey) {
+      startDailyChallenge();
+    } else {
+      startGame();
+    }
+  });
   dom.btnSummaryMenu.addEventListener('click', () => {
     setPhase('start');
     refreshStartStats();
