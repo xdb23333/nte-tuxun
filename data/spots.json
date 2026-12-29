@@ -1298,6 +1298,87 @@
         "我在整你还想要提示？",
         "我在整你还想要提示？"
       ]
+    },
+    {
+      "id": "spot_shuiling_crossing_01",
+      "title": "水菱湖路东口黄昏樱花铁路平交道口",
+      "district": "海特洛北部 · 水菱湖路东",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/sub_20261229_025411.webp",
+      "x": 0.4702,
+      "y": 0.2029,
+      "northOffsetDeg": 8.3,
+      "minPitchDeg": -23.6,
+      "maxPitchDeg": 23.8,
+      "hint": "水菱湖路东口与铁路相交的黄昏樱花平交道口，绿灯与黄黑护栏矗立在铺满落樱花瓣的轨道口，东侧是夕阳下的木质尖顶小站房和挂着绿色「COFFEE」灯牌的沿街商铺",
+      "difficulty": "normal",
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "tags": [
+        "铁路道口",
+        "落樱花瓣",
+        "黄昏街景",
+        "水菱湖"
+      ],
+      "hints": [
+        "金色晚霞洒在满地粉樱花瓣的铁路平交道口上！绿灯亮着，东侧是尖顶小站房和写着绿色「COFFEE」灯牌的沿街商铺～",
+        "大致方位：海特洛主城区最北侧靠近湖泊与铁路交汇的一带！"
+      ]
+    },
+    {
+      "id": "spot_yaoye_tofu_01",
+      "title": "摇曳镇夏成豆腐店与盘山弯道街角",
+      "district": "海特洛西北部 · 摇曳镇",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/sub_20261229_030246.webp",
+      "x": 0.4076,
+      "y": 0.1585,
+      "northOffsetDeg": 16.9,
+      "minPitchDeg": -24.4,
+      "maxPitchDeg": 25.2,
+      "hint": "水菱湖西岸摇曳镇的致敬彩蛋街角：醒目的「夏成豆腐店」招牌旁停着黑色双门跑车，紧邻「7-OCEANS」与绿色招牌「蔬菜屋」，西侧立着蓝底「事故频发 减速慢行」路牌，正北可直望雪山主峰与漫山樱花",
+      "difficulty": "easy",
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "tags": [
+        "夏成豆腐店",
+        "彩蛋地标",
+        "摇曳镇",
+        "雪山樱花"
+      ],
+      "hints": [
+        "秋名山车神 DNA 动了！街角赫然写着「夏成豆腐店」，门口还停着黑车，旁边是「7-OCEANS」、绿色「蔬菜屋」和蓝底「事故频发 减速慢行」路牌，正北远望雪山～",
+        "大致方位：海特洛主城区最西北角、靠近盘山弯道与湖畔的小镇片区！"
+      ]
+    },
+    {
+      "id": "spot_walnut_construction_01",
+      "title": "胡桃夹公路东侧深蓝卷帘商铺与施工围挡空地",
+      "district": "海特洛中西部 · 胡桃夹公路",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/sub_20261229_030948.webp",
+      "x": 0.4707,
+      "y": 0.3704,
+      "northOffsetDeg": 13.0,
+      "minPitchDeg": -25.2,
+      "maxPitchDeg": 25.2,
+      "hint": "胡桃夹公路东侧的一片灰砖硬化空地，北侧紧挨一排深蓝色外墙与拉下灰色卷帘门的商铺底层，东西两翼被亮黄色施工围挡、红色塔吊底座和「进入施工区 请戴安全帽」蓝牌包夹",
+      "difficulty": "troll",
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "tags": [
+        "深蓝商铺",
+        "施工围挡",
+        "灰砖空地",
+        "整人点位"
+      ],
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ]
     }
   ]
 }

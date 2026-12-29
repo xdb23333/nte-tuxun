@@ -1,0 +1,22 @@
+{
+  "image": "sub_20261229_025411.webp",
+  "mode": "ring",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 366.5,
+  "sourceCount": 11,
+  "cropBox": [
+    4,
+    4,
+    1264,
+    664
+  ],
+  "estimatedHFOVDeg": 87.5,
+  "estimatedVFOVDeg": 53.3,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 753,
+  "validBottomPx": 1293,
+  "maxPitchDeg": 23.8,
+  "minPitchDeg": -23.6,
+  "weakPairs": []
+}
