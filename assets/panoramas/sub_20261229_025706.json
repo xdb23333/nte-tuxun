@@ -1,0 +1,27 @@
+{
+  "image": "sub_20261229_025706.webp",
+  "mode": "ring",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 153.7,
+  "sourceCount": 14,
+  "cropBox": [
+    4,
+    4,
+    1264,
+    664
+  ],
+  "estimatedHFOVDeg": 97.5,
+  "estimatedVFOVDeg": 61.7,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 691,
+  "validBottomPx": 1347,
+  "maxPitchDeg": 29.3,
+  "minPitchDeg": -28.4,
+  "weakPairs": [
+    "#5->#6 (inliers=5)",
+    "#6->#7 (inliers=3)",
+    "#7->#8 (inliers=2)",
+    "#13->#14 (inliers=3)"
+  ]
+}
