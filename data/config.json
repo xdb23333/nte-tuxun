@@ -1,5 +1,5 @@
 {
-  "submitApiBase": "",
+  "submitApiBase": "https://tuxun-api.ntetools.top",
   "maxFrames": 14,
   "frameWidth": 1280,
   "frameQuality": 0.82

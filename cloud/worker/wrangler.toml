@@ -1,11 +1,14 @@
 name = "nte-tuxun-submit"
 main = "src/index.js"
 compatibility_date = "2025-10-01"
+routes = [
+  { pattern = "tuxun-api.ntetools.top", custom_domain = true }
+]
 
 [vars]
 # 留空默认允许全部来源 (*)，公测上线后建议改为你的 Cloudflare Pages 域名（支持英文逗号分隔多个）
 # 例如：ALLOWED_ORIGINS = "https://nte-tuxun.pages.dev,https://tuxun.你的域名.com"
-ALLOWED_ORIGINS = ""
+ALLOWED_ORIGINS = "https://tuxun.ntetools.top,https://ntetools.top,https://nte-tuxun.pages.dev,https://xdb23333.github.io"
 MAX_SUBMISSIONS_PER_HOUR = "3"
 MAX_SUBMISSIONS_PER_DAY = "10"
 # 单次投稿总字节上限（解码后，默认 4.5 MB，约可容纳 14~18 帧全景 + 1 张地图截图）
@@ -19,7 +22,7 @@ MAX_MAP_BYTES = "696320"
 [[d1_databases]]
 binding = "DB"
 database_name = "nte_tuxun_db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "72577725-934e-4c97-98c6-4779f067b1a3"
 
 # 纯 Workers + 分片 D1 架构：无需开通 R2，无需绑定信用卡！
 # 必填/推荐密钥（通过 `npx wrangler secret put <NAME>` 设置，绝不写入仓库）：

@@ -8,6 +8,11 @@ node_modules/
 dist/
 .vite/
 
+# Local secrets & env files (never commit!)
+.env
+.env.*
+cloud/worker/.dev.vars
+
 # Local raw screenshots, pending submissions & temp outputs
 assets/raw/
 submissions/
