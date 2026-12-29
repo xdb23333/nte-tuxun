@@ -17,22 +17,7 @@ const DEFAULT_CONFIG = {
   frameQuality: 0.82,
 };
 
-function drawUidMask(ctx, w, h) {
-  // Mask bottom-right game UID area cleanly (approx right 19% x bottom 6.5%)
-  const mw = Math.max(120, Math.round(w * 0.19));
-  const mh = Math.max(30, Math.round(h * 0.065));
-  const x = w - mw;
-  const y = h - mh;
-  ctx.save();
-  ctx.fillStyle = '#070b14';
-  ctx.fillRect(x, y, mw, mh);
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
-  ctx.font = `600 ${Math.max(11, Math.round(mh * 0.38))}px "Microsoft YaHei", sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('UID 已自动脱敏', x + mw / 2, y + mh / 2);
-  ctx.restore();
-}
+const UID_CROP_BOTTOM_RATIO = 0.068;
 
 function estimateDataUrlBytes(dataUrl) {
   const comma = dataUrl.indexOf(',');
@@ -64,15 +49,15 @@ function loadImageFromFile(file) {
 function compressImageToDataUrl(img, maxWidth, quality, maskUid) {
   const sw = img.naturalWidth || img.width;
   const sh = img.naturalHeight || img.height;
+  const cropH = maskUid ? Math.max(2, Math.round(sh * (1 - UID_CROP_BOTTOM_RATIO))) : sh;
   const scale = Math.min(1, maxWidth / Math.max(1, sw));
   const tw = Math.max(2, Math.round(sw * scale));
-  const th = Math.max(2, Math.round(sh * scale));
+  const th = Math.max(2, Math.round(cropH * scale));
   const canvas = document.createElement('canvas');
   canvas.width = tw;
   canvas.height = th;
   const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0, tw, th);
-  if (maskUid) drawUidMask(ctx, tw, th);
+  ctx.drawImage(img, 0, 0, sw, cropH, 0, 0, tw, th);
   return canvas.toDataURL('image/jpeg', quality);
 }
 
@@ -98,9 +83,10 @@ async function extractFramesFromVideo(file, { targetFrames, maxWidth, quality, m
 
     const vw = video.videoWidth || 1920;
     const vh = video.videoHeight || 1080;
+    const cropH = maskUid ? Math.max(2, Math.round(vh * (1 - UID_CROP_BOTTOM_RATIO))) : vh;
     const scale = Math.min(1, maxWidth / Math.max(1, vw));
     const tw = Math.max(2, Math.round(vw * scale));
-    const th = Math.max(2, Math.round(vh * scale));
+    const th = Math.max(2, Math.round(cropH * scale));
 
     const canvas = document.createElement('canvas');
     canvas.width = tw;
@@ -132,8 +118,7 @@ async function extractFramesFromVideo(file, { targetFrames, maxWidth, quality, m
         video.currentTime = Math.min(duration - 0.05, Math.max(0, t));
       });
 
-      ctx.drawImage(video, 0, 0, tw, th);
-      if (maskUid) drawUidMask(ctx, tw, th);
+      ctx.drawImage(video, 0, 0, vw, cropH, 0, 0, tw, th);
       frames.push(canvas.toDataURL('image/jpeg', quality));
       if (typeof onProgress === 'function') {
         onProgress(i + 1, count);
@@ -302,7 +287,7 @@ export function initSubmitModal({ showToast, copyTemplate }) {
     els.panoThumbs.classList.remove('hidden');
     if (els.btnClearPano) els.btnClearPano.classList.remove('hidden');
     if (els.panoStatus) {
-      const uidNote = els.chkMaskUid && els.chkMaskUid.checked ? ' · 右下角 UID 已自动打码' : '';
+      const uidNote = els.chkMaskUid && els.chkMaskUid.checked ? ' · 已物理裁除底部 UID 边条' : '';
       els.panoStatus.textContent = `✅ 已就绪 ${state.frames.length} 帧（约 ${formatKB(totalBytes)}${uidNote}）`;
       els.panoStatus.classList.remove('hidden');
     }
