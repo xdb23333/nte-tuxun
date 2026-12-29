@@ -4,6 +4,26 @@
  *      defaultFocusBox 默认城区聚焦、猜测点/真实点/连线与多轮总览绘制。
  */
 
+const _sharedMapImageCache = new Map();
+
+function loadSharedMapImage(imageUrl) {
+  const existing = _sharedMapImageCache.get(imageUrl);
+  if (existing) return existing;
+  const promise = new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      _sharedMapImageCache.delete(imageUrl);
+      reject(new Error(`海特洛地图加载失败: ${imageUrl}`));
+    };
+    img.src = imageUrl;
+  });
+  _sharedMapImageCache.set(imageUrl, promise);
+  return promise;
+}
+
 export class HethereauMapCanvas {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
@@ -197,20 +217,14 @@ export class HethereauMapCanvas {
 
   loadMap(imageUrl, mapMeta = null) {
     this.mapMeta = mapMeta;
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        if (this._destroyed) return;
-        this.img = img;
-        this.imgW = img.naturalWidth || (mapMeta && mapMeta.width) || 1;
-        this.imgH = img.naturalHeight || (mapMeta && mapMeta.height) || 1;
-        this.resize(false);
-        this.resetFocus();
-        resolve({ width: this.imgW, height: this.imgH });
-      };
-      img.onerror = () => reject(new Error(`海特洛地图加载失败: ${imageUrl}`));
-      img.src = imageUrl;
+    return loadSharedMapImage(imageUrl).then((img) => {
+      if (this._destroyed) return { width: this.imgW, height: this.imgH };
+      this.img = img;
+      this.imgW = img.naturalWidth || (mapMeta && mapMeta.width) || 1;
+      this.imgH = img.naturalHeight || (mapMeta && mapMeta.height) || 1;
+      this.resize(false);
+      this.resetFocus();
+      return { width: this.imgW, height: this.imgH };
     });
   }
 

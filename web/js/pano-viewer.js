@@ -84,6 +84,8 @@ export class PanoViewer {
     this._lastY = 0;
     this._rafId = 0;
     this._destroyed = false;
+    this._imgCache = new Map();
+    this._maxCachedPanos = 4;
 
     this._initGL();
     this._bindEvents();
@@ -290,6 +292,46 @@ export class PanoViewer {
     return off;
   }
 
+  _fetchImage(imageUrl) {
+    const cached = this._imgCache.get(imageUrl);
+    if (cached) {
+      // Touch for LRU recency
+      this._imgCache.delete(imageUrl);
+      this._imgCache.set(imageUrl, cached);
+      return cached;
+    }
+
+    const promise = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+      img.onload = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().then(() => resolve(img)).catch(() => resolve(img));
+        } else {
+          resolve(img);
+        }
+      };
+      img.onerror = () => {
+        this._imgCache.delete(imageUrl);
+        reject(new Error(`全景图加载失败: ${imageUrl}`));
+      };
+      img.src = imageUrl;
+    });
+
+    this._imgCache.set(imageUrl, promise);
+    while (this._imgCache.size > this._maxCachedPanos) {
+      const oldestKey = this._imgCache.keys().next().value;
+      this._imgCache.delete(oldestKey);
+    }
+    return promise;
+  }
+
+  preloadPanorama(imageUrl) {
+    if (!imageUrl || this._destroyed) return Promise.resolve(null);
+    return this._fetchImage(imageUrl).catch(() => null);
+  }
+
   loadPanorama(imageUrl, opts = {}) {
     const token = ++this.state.loadToken;
     this.state.ready = false;
@@ -311,13 +353,10 @@ export class PanoViewer {
       this.state.yaw = this.state.northOffsetDeg;
     }
 
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
+    return this._fetchImage(imageUrl).then(
+      (img) => {
         if (this._destroyed || token !== this.state.loadToken) {
-          resolve({ superseded: true });
-          return;
+          return { superseded: true };
         }
         const gl = this.gl;
         const source = this._ensurePotSource(img);
@@ -326,17 +365,15 @@ export class PanoViewer {
         this.state.ready = true;
         this._clampPitch();
         this.resize();
-        resolve({ width: img.naturalWidth, height: img.naturalHeight, superseded: false });
-      };
-      img.onerror = () => {
+        return { width: img.naturalWidth, height: img.naturalHeight, superseded: false };
+      },
+      (err) => {
         if (this._destroyed || token !== this.state.loadToken) {
-          resolve({ superseded: true });
-          return;
+          return { superseded: true };
         }
-        reject(new Error(`全景图加载失败: ${imageUrl}`));
-      };
-      img.src = imageUrl;
-    });
+        throw err;
+      },
+    );
   }
 
   setNorthOffset(deg) {

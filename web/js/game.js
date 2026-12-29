@@ -339,8 +339,11 @@ function setPanoLoading(visible, text = '正在前往海特洛街区…') {
 function preloadSpotPanorama(spot) {
   if (!spot || typeof spot.image !== 'string' || !spot.image) return;
   const url = `./${spot.image}`;
-  if (app.preloadedImageUrls.has(url)) return;
   app.preloadedImageUrls.add(url);
+  if (app.panoViewer && typeof app.panoViewer.preloadPanorama === 'function') {
+    app.panoViewer.preloadPanorama(url);
+    return;
+  }
   try {
     const img = new Image();
     img.decoding = 'async';
@@ -790,6 +793,13 @@ async function beginRound(index) {
   if (token !== app.roundToken || app.phase !== 'playing') return;
   setPanoLoading(false);
   preloadSpotPanorama(app.rounds[index + 1]);
+  if (app.rounds[index + 2]) {
+    setTimeout(() => {
+      if (token === app.roundToken && app.phase === 'playing') {
+        preloadSpotPanorama(app.rounds[index + 2]);
+      }
+    }, 350);
+  }
   startTimer();
 }
 
@@ -1593,13 +1603,23 @@ async function boot() {
     app.resultMap = new HethereauMapCanvas(dom.resultMapCanvas, { interactive: false });
     app.summaryMap = new HethereauMapCanvas(dom.summaryMapCanvas, { interactive: false });
 
-    const { cities, activeCity } = await loadActiveCityConfig();
+    // Parallelize city config with default Hethereau meta & spots to eliminate serial startup waterfall
+    const defaultMetaUrl = './assets/map/map_meta.json';
+    const defaultSpotsUrl = './data/spots.json';
+    const [cityConfig, defaultMetaRes, defaultSpotsRes] = await Promise.all([
+      loadActiveCityConfig(),
+      fetch(defaultMetaUrl),
+      fetch(defaultSpotsUrl),
+    ]);
+    const { cities, activeCity } = cityConfig;
     app.cities = cities;
     app.activeCity = activeCity;
 
+    const targetMetaUrl = `./${activeCity.mapMeta}`;
+    const targetSpotsUrl = `./${activeCity.spotsFile}`;
     const [metaRes, spotsRes] = await Promise.all([
-      fetch(`./${activeCity.mapMeta}`),
-      fetch(`./${activeCity.spotsFile}`),
+      targetMetaUrl === defaultMetaUrl ? defaultMetaRes : fetch(targetMetaUrl),
+      targetSpotsUrl === defaultSpotsUrl ? defaultSpotsRes : fetch(targetSpotsUrl),
     ]);
     if (!metaRes.ok) throw new Error(`无法加载地图元数据 ${activeCity.mapMeta}`);
     if (!spotsRes.ok) throw new Error(`无法加载题库 ${activeCity.spotsFile}`);
@@ -1625,24 +1645,34 @@ async function boot() {
       // ignore invalid URLSearchParams
     }
 
+    // Unlock start screen immediately once spots & meta are ready (do not block on map decode)
+    refreshStartStats();
+
+    // Load shared map image once in background for all 3 canvases, then gently warm likely first panorama
     const mapUrl = `./${app.mapMeta.image}`;
-    await Promise.all([
+    Promise.all([
       app.playMap.loadMap(mapUrl, app.mapMeta),
       app.resultMap.loadMap(mapUrl, app.mapMeta),
       app.summaryMap.loadMap(mapUrl, app.mapMeta),
-    ]);
-
-    // Preload first panorama subtly behind the start modal for ambience
-    if (app.allSpots.length > 0) {
-      app.panoViewer.setAutoSpin(true);
-      app.panoViewer.loadPanorama(`./${app.allSpots[0].image}`, {
-        northOffsetDeg: Number(app.allSpots[0].northOffsetDeg) || 0,
-        minPitchDeg: app.allSpots[0].minPitchDeg,
-        maxPitchDeg: app.allSpots[0].maxPitchDeg,
-      }).catch(() => {});
-    }
-
-    refreshStartStats();
+    ])
+      .then(() => {
+        if (app.phase !== 'start' || app.allSpots.length === 0) return;
+        const warmSpot =
+          (app.incomingChallenge && app.incomingChallenge.spots[0]) ||
+          sampleDailySpots(app.allSpots, getChinaDateKey(), DESIRED_ROUNDS)[0] ||
+          app.allSpots[0];
+        if (!warmSpot || !warmSpot.image) return;
+        // Pre-warm likely first panorama without spoiling it on background if user is in challenge mode
+        if (app.incomingChallenge) {
+          preloadSpotPanorama(warmSpot);
+          return;
+        }
+        // Keep daily first spot preloaded in cache for instant start, show subtle background ambience only with a non-daily spot if desired
+        preloadSpotPanorama(warmSpot);
+      })
+      .catch((err) => {
+        console.warn('后台加载地图失败:', err);
+      });
   } catch (err) {
     dom.poolNotice.className = 'notice-banner error';
     dom.poolNotice.textContent = `初始化失败：${err.message}`;
