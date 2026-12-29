@@ -289,6 +289,17 @@ def stitch_cylindrical_ring(
         kps_des.append(sift.detectAndCompute(gray, smask))
 
     bf = cv2.BFMatcher()
+    # Precompute cylindrical middle-band grays for template-matching fallback on foliage/water scenes
+    tm_y1, tm_y2 = int(cy_h * 0.16), int(cy_h * 0.84)
+    tm_grays = [
+        cv2.resize(
+            cv2.cvtColor(im[tm_y1:tm_y2, :], cv2.COLOR_BGR2GRAY),
+            (cy_w // 2, (tm_y2 - tm_y1) // 2),
+            interpolation=cv2.INTER_AREA,
+        )
+        for im, _ in cyls
+    ]
+
     shifts: list[tuple[float, float, int]] = []
     weak_pairs: list[str] = []
     for i in range(len(cyls)):
@@ -302,9 +313,9 @@ def stitch_cylindrical_ring(
         best_inl, best_dx, best_dy = 0, 0.0, 0.0
         for k in range(len(good)):
             cx, cy = float(dxs[k]), float(dys[k])
-            if abs(cy) > 160:
+            if abs(cy) > 120:
                 continue
-            if i < len(cyls) - 1 and cx < 120:
+            if i < len(cyls) - 1 and cx < 100:
                 continue
             inl = np.hypot(dxs - cx, dys - cy) < 24.0
             cnt = int(inl.sum())
@@ -312,8 +323,28 @@ def stitch_cylindrical_ring(
                 best_inl = cnt
                 best_dx = float(np.median(dxs[inl]))
                 best_dy = float(np.median(dys[inl]))
-        print(f"      #{i+1} -> #{j+1}: inliers={best_inl}, dx={best_dx:+.1f}px, dy={best_dy:+.1f}px", flush=True)
-        if best_inl < 10:
+
+        used_tm = False
+        if best_inl < 10 or abs(best_dy) > 45.0:
+            # Take right-half strip of frame i (width 38%, vertical margin ±20px) and locate inside frame j
+            g1, g2 = tm_grays[i], tm_grays[j]
+            gh, gw = g1.shape
+            vy = max(8, int(gh * 0.10))
+            tx1, tx2 = int(gw * 0.48), int(gw * 0.88)
+            tpl = g1[vy : gh - vy, tx1:tx2]
+            if tpl.shape[0] >= 16 and tpl.shape[1] >= 32 and g2.shape[0] > tpl.shape[0] and g2.shape[1] > tpl.shape[1]:
+                res_tm = cv2.matchTemplate(g2, tpl, cv2.TM_CCOEFF_NORMED)
+                _, max_v, _, max_loc = cv2.minMaxLoc(res_tm)
+                tm_dx = float(tx1 - max_loc[0]) * 2.0
+                tm_dy = float(vy - max_loc[1]) * 2.0
+                if max_v >= 0.35 and abs(tm_dy) <= 45.0 and (i == len(cyls) - 1 or 80.0 <= tm_dx <= cy_w * 0.82):
+                    best_dx, best_dy = tm_dx, tm_dy
+                    used_tm = True
+        if best_inl < 10 and not used_tm and abs(best_dy) > 30.0:
+            best_dy = 0.0
+        tag = " [TM兜底]" if used_tm else ""
+        print(f"      #{i+1} -> #{j+1}: inliers={best_inl}, dx={best_dx:+.1f}px, dy={best_dy:+.1f}px{tag}", flush=True)
+        if best_inl < 10 and not used_tm:
             weak_pairs.append(f"#{i+1}->#{j+1} (inliers={best_inl})")
         shifts.append((best_dx, best_dy, best_inl))
 
