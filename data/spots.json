@@ -1752,6 +1752,31 @@
         "草坪",
         "山坡"
       ]
+    },
+    {
+      "id": "spot_comm_124348_ab951e",
+      "city": "hethereau",
+      "title": "海特洛街景 · 小逗比2333345投稿",
+      "district": "",
+      "difficulty": "easy",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_124348_ab951e.webp",
+      "x": 0.2443,
+      "y": 0.5711,
+      "northOffsetDeg": 350.0,
+      "minPitchDeg": -23.1,
+      "maxPitchDeg": 23.3,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "转一圈观察四周的建筑风格、商店招牌、高架轨道或植被细节～",
+        "结合顶部校准罗盘的正北朝向，在大地图里找对应的道路走向与传送锚点吧！"
+      ],
+      "hint": "玩家社区投稿点位，点击右上角结算反馈可随时提交修正建议。",
+      "tags": [
+        "玩家投稿"
+      ]
     }
   ]
 }
