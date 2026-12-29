@@ -812,7 +812,7 @@ function submitCurrentRound(fromTimeout = false) {
       )
     : null;
   const score = computeRoundScore(dist, timedOutWithoutPin);
-  const distanceText = formatDistanceMeters(dist, app.mapMeta.metersPerMapWidth || 3500);
+  const distanceText = formatDistanceMeters(dist, app.mapMeta.metersPerMapWidth || 6590);
 
   const record = {
     roundIndex: app.currentIndex + 1,
