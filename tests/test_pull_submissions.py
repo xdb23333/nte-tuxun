@@ -5,7 +5,10 @@ import unittest
 from pathlib import Path
 
 from tools.pull_submissions import (
+    auto_import_staged_submission,
     decode_data_url,
+    evaluate_submission_gate,
+    format_feedback_ranking,
     format_listing_line,
     format_process_summary,
     import_offline_pack,
@@ -141,6 +144,109 @@ class PullSubmissionsTests(unittest.TestCase):
             cfg.write_text(json.dumps({"submitApiBase": "https://tuxun-api.example.com/"}), encoding="utf-8")
             self.assertEqual(resolve_api_base("", config_path=cfg), "https://tuxun-api.example.com")
             self.assertEqual(resolve_api_base("https://override.test/", config_path=cfg), "https://override.test")
+
+    def test_traffic_light_gate_and_auto_import_new_and_remake(self):
+        # Gate checks
+        g_green, _ = evaluate_submission_gate(
+            {"mode": "new"}, {"usedFrames": 14, "blackRatio": 0.0}, {"inliers": 28}, set()
+        )
+        self.assertEqual(g_green, "green")
+
+        g_yellow, _ = evaluate_submission_gate(
+            {"mode": "new"}, {"usedFrames": 12, "blackRatio": 0.0}, {"inliers": 9}, set()
+        )
+        self.assertEqual(g_yellow, "yellow")
+
+        g_red, _ = evaluate_submission_gate(
+            {"mode": "new"}, {"usedFrames": 12, "blackRatio": 0.0}, None, set()
+        )
+        self.assertEqual(g_red, "red")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spots_file = root / "spots.json"
+            panoramas_dir = root / "panoramas"
+            processed_dir = root / "processed"
+            rejected_dir = root / "rejected"
+            sub_dir = root / "pending" / "sub_20261229_120000_aa11bb"
+            sub_dir.mkdir(parents=True)
+            staged_webp = root / "staged.webp"
+            staged_webp.write_bytes(b"RIFF\x24\x00\x00\x00WEBP" + b"\x00" * 40)
+
+            meta_new = {
+                "id": "sub_20261229_120000_aa11bb",
+                "mode": "new",
+                "author": "社区摄影师",
+                "authorUrl": "https://space.bilibili.com/999",
+                "difficulty": "troll",
+                "qualityTier": "4k",
+                "spotTitle": "隐秘红砖死角",
+                "note": "绝对猜不到",
+            }
+            gate, _, spot_id = auto_import_staged_submission(
+                sub_dir,
+                staged_webp,
+                meta_new,
+                {"usedFrames": 14, "blackRatio": 0.0, "minPitchDeg": -24.0, "maxPitchDeg": 24.0},
+                {"x": 0.42, "y": 0.51, "northOffsetDeg": 35.0, "inliers": 25},
+                spots_file=spots_file,
+                panoramas_dir=panoramas_dir,
+                processed_dir=processed_dir,
+                rejected_dir=rejected_dir,
+                blind=True,
+            )
+            self.assertEqual(gate, "green")
+            self.assertIsNotNone(spot_id)
+            saved = json.loads(spots_file.read_text(encoding="utf-8"))
+            self.assertEqual(len(saved["spots"]), 1)
+            sp = saved["spots"][0]
+            self.assertEqual(sp["title"], "隐秘红砖死角")
+            self.assertEqual(sp["discoveredBy"], "社区摄影师")
+            # Troll spot must preserve canonical sass hints
+            self.assertEqual(sp["hints"], ["我在整你还想要提示？", "我在整你还想要提示？"])
+            self.assertTrue((processed_dir / "sub_20261229_120000_aa11bb").exists())
+
+            # Remake mode upgrades capturedBy while keeping original discoveredBy
+            sub_remake = root / "pending" / "sub_20261229_130000_cc22dd"
+            sub_remake.mkdir(parents=True)
+            gate2, _, spot_id2 = auto_import_staged_submission(
+                sub_remake,
+                staged_webp,
+                {
+                    "id": "sub_20261229_130000_cc22dd",
+                    "mode": "remake",
+                    "remakeSpotId": spot_id,
+                    "author": "5090大佬",
+                    "qualityTier": "4k",
+                },
+                {"usedFrames": 14, "blackRatio": 0.0, "minPitchDeg": -28.0, "maxPitchDeg": 28.0},
+                None,
+                spots_file=spots_file,
+                panoramas_dir=panoramas_dir,
+                processed_dir=processed_dir,
+                rejected_dir=rejected_dir,
+            )
+            self.assertEqual(gate2, "green")
+            self.assertEqual(spot_id2, spot_id)
+            saved2 = json.loads(spots_file.read_text(encoding="utf-8"))
+            self.assertEqual(saved2["spots"][0]["discoveredBy"], "社区摄影师")
+            self.assertEqual(saved2["spots"][0]["capturedBy"], "5090大佬")
+
+    def test_format_feedback_ranking_shows_counts_categories_and_comments(self):
+        text = format_feedback_ranking(
+            [
+                {
+                    "spotId": "spot_01",
+                    "totalCount": 5,
+                    "byCategory": {"coord_wrong": 3, "pano_glitch": 2},
+                    "recentComments": [{"comment": "标点偏了一条街"}],
+                }
+            ],
+            {"spot_01": {"title": "海角广场", "difficulty": "easy"}},
+        )
+        self.assertIn("[5 次]", text)
+        self.assertIn("海角广场", text)
+        self.assertIn("标点偏了一条街", text)
 
 
 if __name__ == "__main__":

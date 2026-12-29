@@ -87,8 +87,14 @@ $env:NTE_ADMIN_TOKEN = "你刚才设置的 ADMIN_TOKEN"
 # 2. 拉取全部待审投稿到 submissions/pending/，拉完后自动清理云端 D1 省空间
 .\.venv\Scripts\python.exe tools\pull_submissions.py --pull --delete-remote --blind
 
-# 3. 对本地 submissions/pending/ 批量试拼全景 + 自动定坐标（--blind 模式不打印坐标和区位，防止剧透你自己！）
-.\.venv\Scripts\python.exe tools\pull_submissions.py --process --blind
+# 3. 方案 B 绿灯自动入库（达标的直接写入 data/spots.json + 归档，黄灯留 staged 复核，红灯移入 rejected）
+.\.venv\Scripts\python.exe tools\pull_submissions.py --process --auto-import --blind
+
+# 4. 查看玩家单题吐槽排行榜（按吐槽次数降序，一眼定位劣质题 / 歪坐标）
+.\.venv\Scripts\python.exe tools\pull_submissions.py --feedback
+
+# 5. 修复或下架某道高吐槽题后，清空它的历史吐槽记录
+.\.venv\Scripts\python.exe tools\pull_submissions.py --clear-feedback spot_xxx
 ```
 
 ## 运行 Worker 单元测试

@@ -24,6 +24,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 SPOTS_FILE = ROOT / "data" / "spots.json"
 SUBMISSIONS_DIR = ROOT / "submissions" / "pending"
+FEEDBACK_FILE = ROOT / "submissions" / "feedback.jsonl"
 HOST = "127.0.0.1"
 PORT = 8765
 
@@ -305,6 +306,10 @@ def validate_and_save_submission(
     if source_type not in ("video", "images"):
         errors.append("sourceType 必须是 video 或 images")
 
+    spot_title = str(payload.get("spotTitle", "") or "").strip()
+    if len(spot_title) > 60:
+        errors.append("点位标题不能超过 60 字")
+
     note = str(payload.get("note", "") or "").strip()
     if len(note) > 240:
         errors.append("备注说明不能超过 240 字")
@@ -379,6 +384,7 @@ def validate_and_save_submission(
         "sourceType": source_type,
         "uidMasked": uid_masked,
         "blindReview": blind_review,
+        "spotTitle": spot_title,
         "note": note,
         "frameCount": len(frame_names),
         "frames": frame_names,
@@ -399,6 +405,105 @@ def list_pending_submissions(submissions_dir: Path = SUBMISSIONS_DIR) -> list[di
         except Exception:
             continue
     return out
+
+
+_ALLOWED_FEEDBACK_CATEGORIES = {
+    "coord_wrong",
+    "pano_glitch",
+    "diff_wrong",
+    "hint_issue",
+    "other",
+}
+
+
+def validate_and_save_feedback(
+    payload: Any,
+    feedback_file: Path = FEEDBACK_FILE,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """校验并追加一条本地单题反馈/吐槽记录到 submissions/feedback.jsonl。"""
+    errors: list[str] = []
+    if not isinstance(payload, dict):
+        return None, ["反馈请求体必须是 JSON 对象"]
+
+    spot_id = str(payload.get("spotId", "") or "").strip()
+    if not _SAFE_SPOT_ID_RE.match(spot_id):
+        errors.append("spotId 格式不合法")
+
+    category = str(payload.get("category", "other") or "other").strip()
+    if category not in _ALLOWED_FEEDBACK_CATEGORIES:
+        errors.append("反馈分类不合法")
+
+    comment = str(payload.get("comment", "") or "").strip()
+    if len(comment) > 160:
+        errors.append("吐槽说明不能超过 160 字")
+
+    if errors:
+        return None, errors
+
+    record = {
+        "spotId": spot_id,
+        "category": category,
+        "comment": comment,
+        "createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    feedback_file.parent.mkdir(parents=True, exist_ok=True)
+    with feedback_file.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return record, []
+
+
+def summarize_local_feedback(feedback_file: Path = FEEDBACK_FILE) -> dict[str, Any]:
+    """按 spotId 聚合本地 feedback.jsonl，按吐槽数量降序返回。"""
+    if not feedback_file.exists():
+        return {"ok": True, "totalFeedback": 0, "spotCount": 0, "summary": []}
+
+    rows: list[dict[str, Any]] = []
+    for line in feedback_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except Exception:
+            continue
+
+    by_spot: dict[str, dict[str, Any]] = {}
+    for r in reversed(rows):
+        sid = str(r.get("spotId", ""))
+        if not sid:
+            continue
+        entry = by_spot.get(sid)
+        if entry is None:
+            entry = {
+                "spotId": sid,
+                "totalCount": 0,
+                "byCategory": {},
+                "latestAt": r.get("createdAt", ""),
+                "recentComments": [],
+            }
+            by_spot[sid] = entry
+        entry["totalCount"] += 1
+        cat = str(r.get("category", "other"))
+        entry["byCategory"][cat] = entry["byCategory"].get(cat, 0) + 1
+        if r.get("comment") and len(entry["recentComments"]) < 5:
+            entry["recentComments"].append(
+                {
+                    "category": cat,
+                    "comment": str(r["comment"]),
+                    "createdAt": str(r.get("createdAt", "")),
+                }
+            )
+
+    summary = sorted(
+        by_spot.values(),
+        key=lambda x: (-int(x["totalCount"]), str(x["latestAt"])),
+    )
+    return {
+        "ok": True,
+        "totalFeedback": len(rows),
+        "spotCount": len(summary),
+        "summary": summary,
+    }
 
 
 class DevServerHandler(http.server.SimpleHTTPRequestHandler):
@@ -425,6 +530,9 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
         if clean_path == "/api/submissions":
             self._send_json(200, {"submissions": list_pending_submissions(SUBMISSIONS_DIR)})
             return
+        if clean_path == "/api/feedback":
+            self._send_json(200, summarize_local_feedback(FEEDBACK_FILE))
+            return
         if clean_path == "/api/spots":
             if SPOTS_FILE.exists():
                 try:
@@ -440,7 +548,7 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         clean_path = self.path.split("?", 1)[0]
-        if clean_path not in ("/api/spots", "/api/submissions"):
+        if clean_path not in ("/api/spots", "/api/submissions", "/api/feedback"):
             self._send_json(404, {"ok": False, "errors": ["未知接口"]})
             return
 
@@ -471,6 +579,14 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
             payload = json.loads(body.decode("utf-8"), parse_constant=_reject_non_finite)
         except Exception as exc:
             self._send_json(400, {"ok": False, "errors": [f"JSON 解析失败: {exc}"]})
+            return
+
+        if clean_path == "/api/feedback":
+            rec, errors = validate_and_save_feedback(payload, FEEDBACK_FILE)
+            if errors or rec is None:
+                self._send_json(400, {"ok": False, "errors": errors})
+                return
+            self._send_json(201, {"ok": True, **rec})
             return
 
         if clean_path == "/api/submissions":

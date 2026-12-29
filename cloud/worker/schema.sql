@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   source_type TEXT NOT NULL,
   uid_masked INTEGER NOT NULL DEFAULT 1,
   blind_review INTEGER NOT NULL DEFAULT 1,
+  spot_title TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
   frame_count INTEGER NOT NULL,
   has_map_shot INTEGER NOT NULL DEFAULT 0,
@@ -48,3 +49,20 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 
 CREATE INDEX IF NOT EXISTS idx_rate_limits_ip_ts
   ON rate_limits(ip_hash, created_ts DESC);
+
+-- 单题玩家反馈 / 吐槽聚合表（按吐槽数自动定位劣质题 / 歪坐标 / 难度标错）
+CREATE TABLE IF NOT EXISTS spot_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  spot_id TEXT NOT NULL,
+  category TEXT NOT NULL,   -- 'coord_wrong' | 'pano_glitch' | 'diff_wrong' | 'hint_issue' | 'other'
+  comment TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  created_ts INTEGER NOT NULL,
+  ip_hash TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_spot_ts
+  ON spot_feedback(spot_id, created_ts DESC);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_ip_ts
+  ON spot_feedback(ip_hash, created_ts DESC);

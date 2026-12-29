@@ -13,6 +13,13 @@
 
   # 4. 对 submissions/pending/ 批量试拼 360° 全景 + 自动定坐标（--blind 不泄露坐标和备注）
   python tools/pull_submissions.py --process --blind
+
+  # 5. 方案 B 绿灯自动入库（达标的直接写入 assets/panoramas/ + data/spots.json 并归档）
+  python tools/pull_submissions.py --process --auto-import --blind
+
+  # 6. 查看玩家单题吐槽排行榜（按吐槽数降序）或修复后清榜
+  python tools/pull_submissions.py --feedback
+  python tools/pull_submissions.py --clear-feedback spot_xxx
 """
 
 from __future__ import annotations
@@ -24,6 +31,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sys
 import urllib.error
 import urllib.parse
@@ -34,8 +42,22 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 PENDING_DIR = ROOT / "submissions" / "pending"
 STAGED_DIR = ROOT / "submissions" / "staged"
+PROCESSED_DIR = ROOT / "submissions" / "processed"
+REJECTED_DIR = ROOT / "submissions" / "rejected"
+FEEDBACK_FILE = ROOT / "submissions" / "feedback.jsonl"
 CONFIG_PATH = ROOT / "data" / "config.json"
+SPOTS_FILE = ROOT / "data" / "spots.json"
+PANORAMAS_DIR = ROOT / "assets" / "panoramas"
 DEFAULT_MAP_PATH = ROOT / "assets" / "map" / "hethereau_map.webp"
+TROLL_HINT_TEXT = "我在整你还想要提示？"
+
+_FEEDBACK_CATEGORY_LABELS = {
+    "coord_wrong": "📍位置/罗盘歪了",
+    "pano_glitch": "🖼️全景穿帮/糊",
+    "diff_wrong": "🎯难度标错",
+    "hint_issue": "💡提示问题",
+    "other": "💬其他吐槽",
+}
 
 _SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{2,80}$")
 _DATA_URL_RE = re.compile(r"^data:image/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$", re.IGNORECASE)
@@ -160,6 +182,7 @@ def save_remote_submission_to_disk(
         "sourceType": sub.get("sourceType", "video"),
         "uidMasked": bool(sub.get("uidMasked", True)),
         "blindReview": bool(sub.get("blindReview", True)),
+        "spotTitle": str(sub.get("spotTitle", "") or ""),
         "note": str(sub.get("note", "") or ""),
         "frameCount": len(frame_names),
         "frames": frame_names,
@@ -203,6 +226,7 @@ def import_offline_pack(pack_path: Path, pending_dir: Path = PENDING_DIR) -> tup
             "sourceType": raw.get("sourceType", "video"),
             "uidMasked": bool(raw.get("uidMasked", True)),
             "blindReview": bool(raw.get("blindReview", True)),
+            "spotTitle": str(raw.get("spotTitle", "") or ""),
             "note": str(raw.get("note", "") or ""),
         },
         "files": files,
@@ -265,13 +289,253 @@ def format_process_summary(
         lines.append("  地图定位：⏭ 无位置截图（重拍模式）")
 
     if not blind:
+        if meta.get("spotTitle"):
+            lines.append(f"  推荐标题：{meta['spotTitle']}")
         if meta.get("remakeSpotId"):
             lines.append(f"  重拍原题：{meta['remakeSpotId']}")
         if meta.get("note"):
             lines.append(f"  投稿备注：{meta['note']}")
     else:
-        lines.append("  盲审保护：🙈 已屏蔽坐标、备注与调试标注图，结果已安全写入 staged/result.json")
+        lines.append("  盲审保护：🙈 已屏蔽标题、坐标、备注与调试标注图，结果已安全写入 staged/result.json")
 
+    return "\n".join(lines)
+
+
+def evaluate_submission_gate(
+    meta: dict[str, Any],
+    stitch_meta: dict[str, Any] | None,
+    loc: dict[str, Any] | None,
+    existing_spot_ids: set[str] | None = None,
+    min_inliers: int = 15,
+    max_black_ratio: float = 0.04,
+) -> tuple[str, str]:
+    """
+    方案 B 红绿灯自动质检门禁：
+      - 'green' : 拼图与定位全部达标，可直接写入 data/spots.json 上线
+      - 'yellow': 勉强可用但定位内点偏低或黑边略大，留 staged/ 人工看一眼
+      - 'red'   : 拼图失败 / 定位失败 / 重拍原题不存在，自动归入 rejected/
+    """
+    if not stitch_meta:
+        return "red", "全景拼接失败"
+
+    used_frames = int(stitch_meta.get("usedFrames", stitch_meta.get("frameCount", 0)) or 0)
+    black_ratio = float(stitch_meta.get("blackRatio", 0.0) or 0.0)
+    mode = str(meta.get("mode", "new"))
+
+    if mode == "remake":
+        target_id = str(meta.get("remakeSpotId") or "").strip()
+        if existing_spot_ids is not None and target_id not in existing_spot_ids:
+            return "red", f"找不到要重拍的原题 ID ({target_id})"
+        if used_frames < 6:
+            return "yellow", f"重拍有效帧偏少 ({used_frames} 帧)，建议人工复核"
+        if black_ratio > max_black_ratio:
+            return "yellow", f"重拍黑边比例偏高 ({black_ratio * 100:.1f}%)，建议人工复核"
+        return "green", f"重拍画质达标（有效帧 {used_frames}）"
+
+    # mode == 'new'
+    if not loc:
+        return "red", "大地图自动定位失败（未识别到玩家箭头或道路特征）"
+
+    inliers = int(loc.get("inliers", 0) or 0)
+    if inliers < 6:
+        return "red", f"地图匹配内点数过低 ({inliers} < 6)"
+    if inliers < min_inliers:
+        return "yellow", f"地图匹配内点数偏低 ({inliers} < {min_inliers})，建议在 editor.html 核对坐标"
+    if used_frames < 6:
+        return "yellow", f"全景有效帧偏少 ({used_frames} 帧)，建议人工看一眼接缝"
+    if black_ratio > max_black_ratio:
+        return "yellow", f"全景黑边偏高 ({black_ratio * 100:.1f}%)，建议人工复核"
+    return "green", f"拼图与定位全绿（有效帧 {used_frames}，地图内点 {inliers}）"
+
+
+def _build_auto_hints(meta: dict[str, Any]) -> tuple[list[str], str]:
+    diff = str(meta.get("difficulty", "normal"))
+    if diff == "troll":
+        return [TROLL_HINT_TEXT, TROLL_HINT_TEXT], "玩家投稿整人点位，祝你好运～"
+
+    note = str(meta.get("note", "") or "").strip()
+    if note:
+        h1 = note[:140]
+        h2 = "结合四周建筑轮廓、招牌细节与顶部校准罗盘方向，在海特洛大地图上寻找对应街区吧～"
+        return [h1, h2], note[:180]
+    return [
+        "转一圈观察四周的建筑风格、商店招牌、高架轨道或植被细节～",
+        "结合顶部校准罗盘的正北朝向，在大地图里找对应的道路走向与传送锚点吧！",
+    ], "玩家社区投稿点位，点击右上角结算反馈可随时提交修正建议。"
+
+
+def auto_import_staged_submission(
+    sub_dir: Path,
+    staged_webp: Path,
+    meta: dict[str, Any],
+    stitch_meta: dict[str, Any] | None,
+    loc: dict[str, Any] | None,
+    *,
+    spots_file: Path = SPOTS_FILE,
+    panoramas_dir: Path = PANORAMAS_DIR,
+    processed_dir: Path = PROCESSED_DIR,
+    rejected_dir: Path = REJECTED_DIR,
+    min_inliers: int = 15,
+    blind: bool = False,
+) -> tuple[str, str, str | None]:
+    """
+    按红绿灯门禁决定是否自动将投稿写入 data/spots.json：
+      返回 (gate, reason, imported_spot_id)
+    """
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from tools.dev_server import save_spots_atomic
+
+    if spots_file.exists():
+        spots_payload = json.loads(spots_file.read_text(encoding="utf-8"))
+    else:
+        spots_payload = {"version": 1, "mapId": "hethereau_v1", "spots": []}
+    spots_list: list[dict[str, Any]] = list(spots_payload.get("spots", []))
+    existing_ids = {str(s.get("id", "")) for s in spots_list}
+
+    gate, reason = evaluate_submission_gate(
+        meta,
+        stitch_meta,
+        loc,
+        existing_spot_ids=existing_ids,
+        min_inliers=min_inliers,
+    )
+
+    sub_id = str(meta.get("id") or sub_dir.name)
+    if gate == "red":
+        rejected_dir.mkdir(parents=True, exist_ok=True)
+        dest = rejected_dir / sub_id
+        if dest.exists():
+            shutil.rmtree(dest)
+        if sub_dir.exists():
+            shutil.move(str(sub_dir), str(dest))
+        else:
+            dest.mkdir(parents=True, exist_ok=True)
+        (dest / "reject_reason.txt").write_text(f"{reason}\n", encoding="utf-8")
+        return "red", reason, None
+
+    if gate == "yellow":
+        return "yellow", reason, None
+
+    # gate == 'green' -> atomic import!
+    if not staged_webp.exists():
+        return "red", f"缺少已拼接的全景图文件: {staged_webp}", None
+
+    panoramas_dir.mkdir(parents=True, exist_ok=True)
+    mode = str(meta.get("mode", "new"))
+    author = str(meta.get("author", "社区玩家")).strip()[:40] or "社区玩家"
+    author_url = str(meta.get("authorUrl") or "").strip()
+    quality_tier = str(meta.get("qualityTier", "standard"))
+    if quality_tier not in ("standard", "hd", "4k"):
+        quality_tier = "standard"
+
+    min_p = float(stitch_meta.get("minPitchDeg", -22.0)) if stitch_meta else -22.0
+    max_p = float(stitch_meta.get("maxPitchDeg", 22.0)) if stitch_meta else 22.0
+
+    if mode == "remake":
+        target_id = str(meta.get("remakeSpotId") or "").strip()
+        target_spot = next((s for s in spots_list if s.get("id") == target_id), None)
+        if target_spot is None:
+            return "red", f"原题 {target_id} 不存在", None
+        target_rel = str(target_spot.get("image") or f"assets/panoramas/{target_id}.webp")
+        target_path = panoramas_dir / Path(target_rel).name
+        shutil.copy2(staged_webp, target_path)
+        target_spot["capturedBy"] = author
+        target_spot["qualityTier"] = quality_tier
+        if author_url.startswith("https://"):
+            target_spot["authorUrl"] = author_url
+        target_spot["minPitchDeg"] = round(min_p, 1)
+        target_spot["maxPitchDeg"] = round(max_p, 1)
+        spots_payload["spots"] = spots_list
+        save_spots_atomic(spots_file, spots_payload)
+        imported_id = target_id
+    else:
+        suffix = re.sub(r"[^a-zA-Z0-9_]", "", sub_id.replace("sub_", ""))[-14:] or secrets.token_hex(4)
+        spot_id = f"spot_comm_{suffix}"
+        while spot_id in existing_ids:
+            spot_id = f"spot_comm_{suffix}_{secrets.token_hex(2)}"
+
+        dest_webp = panoramas_dir / f"{spot_id}.webp"
+        shutil.copy2(staged_webp, dest_webp)
+
+        custom_title = str(meta.get("spotTitle") or "").strip()[:48]
+        title = custom_title if custom_title else f"海特洛街景 · {author}投稿"
+        hints, hint_text = _build_auto_hints(meta)
+        diff = str(meta.get("difficulty", "normal"))
+        if diff not in ("easy", "normal", "hard", "troll"):
+            diff = "normal"
+
+        assert loc is not None
+        north_deg = float(loc.get("northOffsetDeg", loc.get("arrowHeadingDeg", 0.0)) or 0.0)
+        new_spot: dict[str, Any] = {
+            "id": spot_id,
+            "city": "hethereau",
+            "title": title,
+            "district": "",
+            "difficulty": diff,
+            "mediaType": "pano360",
+            "image": f"assets/panoramas/{dest_webp.name}",
+            "x": round(float(loc["x"]), 5),
+            "y": round(float(loc["y"]), 5),
+            "northOffsetDeg": round(north_deg, 1),
+            "minPitchDeg": round(min_p, 1),
+            "maxPitchDeg": round(max_p, 1),
+            "discoveredBy": author,
+            "capturedBy": author,
+            "qualityTier": quality_tier,
+            "hints": hints,
+            "hint": hint_text,
+            "tags": ["玩家投稿"],
+        }
+        if author_url.startswith("https://"):
+            new_spot["authorUrl"] = author_url
+
+        spots_list.append(new_spot)
+        spots_payload["spots"] = spots_list
+        save_spots_atomic(spots_file, spots_payload)
+        imported_id = spot_id
+
+    # Archive processed submission
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    proc_dest = processed_dir / sub_id
+    if proc_dest.exists():
+        shutil.rmtree(proc_dest)
+    if sub_dir.exists():
+        shutil.move(str(sub_dir), str(proc_dest))
+
+    if blind:
+        return "green", f"{reason} → 已自动静默入库并归档（盲审隐藏 ID 与位置）", imported_id
+    return "green", f"{reason} → 已自动入库 {imported_id} 并归档至 processed/", imported_id
+
+
+def format_feedback_ranking(
+    summary: list[dict[str, Any]],
+    spots_by_id: dict[str, dict[str, Any]] | None = None,
+) -> str:
+    """将按吐槽数降序的反馈榜单格式化为终端易读表格。"""
+    if not summary:
+        return "✅ 当前暂无玩家反馈/吐槽记录，所有题目口碑良好！"
+
+    spots_map = spots_by_id or {}
+    lines = [f"📊 题目吐槽/反馈排行榜（共涉及 {len(summary)} 道题，按吐槽数降序）："]
+    for idx, item in enumerate(summary, 1):
+        sid = str(item.get("spotId", ""))
+        cnt = int(item.get("totalCount", 0))
+        sp = spots_map.get(sid, {})
+        title = sp.get("title", "未在当前题库中找到")
+        diff = sp.get("difficulty", "?")
+        by_cat = item.get("byCategory") or {}
+        cat_parts = [
+            f"{_FEEDBACK_CATEGORY_LABELS.get(k, k)}×{v}"
+            for k, v in sorted(by_cat.items(), key=lambda kv: -kv[1])
+        ]
+        lines.append(f"{idx:>2}. [{cnt} 次] {sid} ({diff}) - {title}")
+        if cat_parts:
+            lines.append(f"    分类：{' | '.join(cat_parts)}")
+        for c in (item.get("recentComments") or [])[:3]:
+            comment = str(c.get("comment", "")).strip()
+            if comment:
+                lines.append(f"    💬 「{comment}」")
     return "\n".join(lines)
 
 
@@ -281,6 +545,8 @@ def process_pending_submission(
     map_path: Path = DEFAULT_MAP_PATH,
     blind: bool = False,
     stitch_mode: str = "auto",
+    auto_import: bool = False,
+    min_inliers: int = 15,
 ) -> dict[str, Any]:
     """调用本地 stitch_pano 与 locate_from_map_shot 自动化处理单条投稿。"""
     meta_path = sub_dir / "meta.json"
@@ -299,20 +565,27 @@ def process_pending_submission(
     from tools.stitch_pano import stitch_360
     from tools.locate_from_map_shot import locate_player_on_map
 
-    stitch_meta = stitch_360(
-        input_dir=frames_dir,
-        output_path=out_webp,
-        save_debug=not blind,
-        mode=stitch_mode,
-    )
-
+    stitch_meta: dict[str, Any] | None = None
     loc: dict[str, Any] | None = None
+    try:
+        stitch_meta = stitch_360(
+            input_dir=frames_dir,
+            output_path=out_webp,
+            save_debug=not blind,
+            mode=stitch_mode,
+        )
+    except Exception as exc:
+        print(f"  ⚠️ 全景拼接异常: {exc}")
+
     map_shot_name = meta.get("mapShot")
-    if map_shot_name:
+    if stitch_meta and map_shot_name:
         map_shot_path = sub_dir / str(map_shot_name)
         if map_shot_path.exists():
             debug_out = None if blind else (stage_dir / "map_locate_debug.jpg")
-            loc = locate_player_on_map(map_shot_path, map_path=map_path, debug_out=debug_out)
+            try:
+                loc = locate_player_on_map(map_shot_path, map_path=map_path, debug_out=debug_out)
+            except Exception as exc:
+                print(f"  ⚠️ 地图定位异常: {exc}")
 
     result = {
         "id": sub_id,
@@ -328,11 +601,28 @@ def process_pending_submission(
         encoding="utf-8",
     )
     print(format_process_summary(meta, stitch_meta, loc, blind=blind))
+
+    if auto_import:
+        gate, reason, imported_id = auto_import_staged_submission(
+            sub_dir,
+            out_webp,
+            meta,
+            stitch_meta,
+            loc,
+            min_inliers=min_inliers,
+            blind=blind,
+        )
+        icon = {"green": "🟢", "yellow": "🟡", "red": "🔴"}.get(gate, "•")
+        print(f"  自动入库判定：{icon} [{gate.upper()}] {reason}")
+        result["gate"] = gate
+        result["gateReason"] = reason
+        result["importedSpotId"] = imported_id
+
     return result
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="拉取云端投稿并自动拼图/定位（支持防剧透 --blind 盲审）")
+    p = argparse.ArgumentParser(description="拉取云端投稿、自动红绿灯入库并查看玩家单题吐槽榜")
     p.add_argument("--api", default="", help="云端 Worker 域名，默认读 NTE_SUBMIT_API 或 data/config.json")
     p.add_argument("--token", default="", help="管理员 ADMIN_TOKEN，默认读环境变量 NTE_ADMIN_TOKEN")
     p.add_argument("--list", action="store_true", help="查看云端待审投稿列表")
@@ -342,17 +632,68 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--id", default="", help="仅操作指定的投稿 ID（如 sub_20261229_...）")
     p.add_argument("--import-offline", default="", help="解包玩家下载的离线投稿 .json 文件")
     p.add_argument("--process", action="store_true", help="对 submissions/pending/ 执行自动拼图与定位")
+    p.add_argument("--auto-import", action="store_true", help="方案 B：配合 --process，绿灯达标自动写入 data/spots.json 并归档")
+    p.add_argument("--min-inliers", type=int, default=15, help="绿灯自动入库所需的最低地图定位内点数（默认 15）")
     p.add_argument("--mode", default="auto", choices=("auto", "ring"), help="全景拼接模式（默认 auto）")
-    p.add_argument("--blind", action="store_true", help="防剧透盲审模式：隐藏坐标、朝向、备注与调试标注图")
+    p.add_argument("--blind", action="store_true", help="防剧透盲审模式：隐藏标题、坐标、朝向、备注与调试标注图")
+    p.add_argument("--feedback", action="store_true", help="查看按吐槽数量降序排列的单题反馈排行榜")
+    p.add_argument("--clear-feedback", default="", help="修复某道题后清空该 spot_id 的历史吐槽记录")
     return p
+
+
+def _load_spots_index(spots_file: Path = SPOTS_FILE) -> dict[str, dict[str, Any]]:
+    if not spots_file.exists():
+        return {}
+    try:
+        data = json.loads(spots_file.read_text(encoding="utf-8"))
+        return {str(s["id"]): s for s in data.get("spots", []) if isinstance(s, dict) and s.get("id")}
+    except Exception:
+        return {}
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
 
-    if not any((args.list, args.pull, args.import_offline, args.process)):
+    if not any((args.list, args.pull, args.import_offline, args.process, args.feedback, args.clear_feedback)):
         build_arg_parser().print_help()
         return 0
+
+    if args.feedback:
+        api_base = resolve_api_base(args.api)
+        token = (args.token or os.environ.get("NTE_ADMIN_TOKEN", "")).strip()
+        spots_map = _load_spots_index()
+        if api_base and token:
+            fb_data = _http_json("GET", f"{api_base}/v1/admin/feedback", token)
+            print(format_feedback_ranking(fb_data.get("summary", []), spots_map))
+        else:
+            if str(ROOT) not in sys.path:
+                sys.path.insert(0, str(ROOT))
+            from tools.dev_server import summarize_local_feedback
+            fb_data = summarize_local_feedback(FEEDBACK_FILE)
+            print("（未配置云端 API/TOKEN，以下为本地 submissions/feedback.jsonl 统计）")
+            print(format_feedback_ranking(fb_data.get("summary", []), spots_map))
+
+    if args.clear_feedback:
+        target_sid = args.clear_feedback.strip()
+        api_base = resolve_api_base(args.api)
+        token = (args.token or os.environ.get("NTE_ADMIN_TOKEN", "")).strip()
+        if api_base and token:
+            _http_json("DELETE", f"{api_base}/v1/admin/feedback/{urllib.parse.quote(target_sid)}", token)
+            print(f"✅ 已清空云端题目 {target_sid} 的吐槽记录。")
+        elif FEEDBACK_FILE.exists():
+            kept = []
+            for line in FEEDBACK_FILE.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    if json.loads(line).get("spotId") != target_sid:
+                        kept.append(line)
+                except Exception:
+                    kept.append(line)
+            FEEDBACK_FILE.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+            print(f"✅ 已清空本地题目 {target_sid} 的吐槽记录。")
+        else:
+            print("未找到需要清理的吐槽记录。")
 
     if args.import_offline:
         pack_path = Path(args.import_offline)
@@ -423,6 +764,8 @@ def main(argv: list[str] | None = None) -> int:
                 map_path=DEFAULT_MAP_PATH,
                 blind=args.blind,
                 stitch_mode=args.mode,
+                auto_import=args.auto_import,
+                min_inliers=args.min_inliers,
             )
 
     return 0

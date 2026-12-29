@@ -270,6 +270,29 @@ class TestDevServer(unittest.TestCase):
             self.assertIn("文件头", joined)
             self.assertIn("位置截图", joined)
 
+    def test_validate_and_summarize_local_feedback(self) -> None:
+        from tools.dev_server import summarize_local_feedback, validate_and_save_feedback
+
+        with tempfile.TemporaryDirectory() as td:
+            fb_file = Path(td) / "feedback.jsonl"
+            r1, e1 = validate_and_save_feedback(
+                {"spotId": "spot_a", "category": "coord_wrong", "comment": "偏了两条街"},
+                fb_file,
+            )
+            self.assertEqual(e1, [])
+            self.assertIsNotNone(r1)
+            validate_and_save_feedback({"spotId": "spot_a", "category": "pano_glitch", "comment": "有黑缝"}, fb_file)
+            validate_and_save_feedback({"spotId": "spot_b", "category": "diff_wrong", "comment": ""}, fb_file)
+
+            _, bad_errs = validate_and_save_feedback({"spotId": "../bad", "category": "invalid"}, fb_file)
+            self.assertEqual(len(bad_errs), 2)
+
+            summary = summarize_local_feedback(fb_file)
+            self.assertEqual(summary["totalFeedback"], 3)
+            self.assertEqual(summary["summary"][0]["spotId"], "spot_a")
+            self.assertEqual(summary["summary"][0]["totalCount"], 2)
+            self.assertEqual(summary["summary"][1]["spotId"], "spot_b")
+
 
 if __name__ == "__main__":
     unittest.main()

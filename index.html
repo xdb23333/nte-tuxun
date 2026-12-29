@@ -226,6 +226,7 @@
           <div class="tag-list" id="resSpotTags"></div>
           <div class="remake-row">
             <button class="btn-link" id="btnClaimRemake" type="button">✨ 有高配显卡？认领本题 4K 画质重拍 →</button>
+            <button class="btn-link feedback-link" id="btnOpenSpotFeedback" type="button">💬 吐槽 / 反馈本题问题</button>
           </div>
         </div>
 
@@ -433,6 +434,11 @@
         </div>
 
         <label class="submit-field">
+          <span>给点位起个名字（可选，勿直接报精确坐标）</span>
+          <input id="contribSpotTitleInput" type="text" maxlength="60" placeholder="例如：海角广场后巷涂鸦墙 / 某某屋顶霓虹招牌（留空则自动命名）" />
+        </label>
+
+        <label class="submit-field">
           <span>备注 / 给曳尔沐小助手的提示灵感（可选，勿直接报坐标）</span>
           <input id="contribNoteInput" type="text" maxlength="240" placeholder="例如：抬头看看楼顶招牌 / 这地方平时根本没人路过哈哈" />
         </label>
@@ -478,6 +484,38 @@
           <button class="btn" id="btnCopyShareFromModal" type="button">📋 复制战绩文案</button>
           <button class="btn btn-primary" id="btnDownloadShareCard" type="button">⬇️ 下载 PNG 文件</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 单题反馈 / 吐槽弹窗（用于社区投票发现劣质题 / 歪坐标 / 难度标错） -->
+  <div class="overlay hidden" id="feedbackOverlay">
+    <div class="feedback-modal">
+      <div class="pack-head">
+        <div>
+          <div class="brand-pill">💬 单题吐槽与质量反馈</div>
+          <h2 class="pack-title" id="feedbackSpotInfo">题目反馈</h2>
+        </div>
+        <button class="btn btn-sm" id="btnCloseFeedback" type="button">关闭</button>
+      </div>
+      <p class="contribute-intro">
+        觉得这道题标歪了、画质糊、有穿帮、难度标错或者纯想吐槽？点一下标签发给作者，我们会按反馈次数优先修题或调整！
+      </p>
+      <div class="feedback-cat-grid" id="feedbackCatPills">
+        <button class="feedback-cat-pill" data-cat="coord_wrong" type="button">📍 位置 / 罗盘标歪了</button>
+        <button class="feedback-cat-pill" data-cat="pano_glitch" type="button">🖼️ 全景穿帮 / 太糊了</button>
+        <button class="feedback-cat-pill" data-cat="diff_wrong" type="button">🎯 难度标得不对</button>
+        <button class="feedback-cat-pill" data-cat="hint_issue" type="button">💡 提示太明显 / 误导</button>
+        <button class="feedback-cat-pill active" data-cat="other" type="button">💬 纯吐槽 / 其他建议</button>
+      </div>
+      <label class="submit-field">
+        <span>补充一句吐槽（可选，160 字以内）</span>
+        <input id="feedbackCommentInput" type="text" maxlength="160" placeholder="例如：实际位置应该在马路对面 / 这接缝把路牌劈成两半了哈哈" />
+      </label>
+      <div class="submit-alert submit-alert-error hidden" id="feedbackError"></div>
+      <div class="pack-footer">
+        <span class="pin-status" id="feedbackChannelHint">匿名提交，绝不收集任何账号信息</span>
+        <button class="btn btn-primary" id="btnSubmitFeedback" type="button">🚀 发送吐槽反馈</button>
       </div>
     </div>
   </div>

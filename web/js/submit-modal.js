@@ -170,6 +170,7 @@ export function initSubmitModal({ showToast, copyTemplate }) {
     authorUrlInput: document.getElementById('contribAuthorUrlInput'),
     difficultySelect: document.getElementById('contribDifficultySelect'),
     qualitySelect: document.getElementById('contribQualitySelect'),
+    spotTitleInput: document.getElementById('contribSpotTitleInput'),
     noteInput: document.getElementById('contribNoteInput'),
     chkBlindReview: document.getElementById('chkBlindReview'),
     // Submit & result
@@ -435,6 +436,7 @@ export function initSubmitModal({ showToast, copyTemplate }) {
     const authorUrl = (els.authorUrlInput ? els.authorUrlInput.value : '').trim();
     const difficulty = els.difficultySelect ? els.difficultySelect.value : 'normal';
     const qualityTier = els.qualitySelect ? els.qualitySelect.value : 'standard';
+    const spotTitle = (els.spotTitleInput ? els.spotTitleInput.value : '').trim();
     const note = (els.noteInput ? els.noteInput.value : '').trim();
     const uidMasked = Boolean(els.chkMaskUid ? els.chkMaskUid.checked : true);
     const blindReview = Boolean(els.chkBlindReview ? els.chkBlindReview.checked : true);
@@ -470,6 +472,7 @@ export function initSubmitModal({ showToast, copyTemplate }) {
       sourceType: state.sourceType,
       uidMasked,
       blindReview,
+      spotTitle,
       note,
       frames: state.frames,
       mapShot: state.mapShot || '',
@@ -556,6 +559,7 @@ export function initSubmitModal({ showToast, copyTemplate }) {
       }
       clearPano();
       clearMapShot();
+      if (els.spotTitleInput) els.spotTitleInput.value = '';
       if (els.noteInput) els.noteInput.value = '';
       if (showToast) showToast(`投稿成功（${idText}）！`);
     } catch (err) {
@@ -725,5 +729,6 @@ export function initSubmitModal({ showToast, copyTemplate }) {
     open,
     close,
     getTargetSpot: () => state.targetSpot,
+    getConfig: () => ({ ...state.config }),
   };
 }

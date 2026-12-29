@@ -114,6 +114,7 @@ const dom = {
   resSpotHint: document.getElementById('resSpotHint'),
   resSpotTags: document.getElementById('resSpotTags'),
   btnClaimRemake: document.getElementById('btnClaimRemake'),
+  btnOpenSpotFeedback: document.getElementById('btnOpenSpotFeedback'),
   btnNextRound: document.getElementById('btnNextRound'),
   summaryOverlay: document.getElementById('summaryOverlay'),
   summaryMapCanvas: document.getElementById('summaryMapCanvas'),
@@ -149,6 +150,14 @@ const dom = {
   contribTargetText: document.getElementById('contribTargetText'),
   btnClearContribTarget: document.getElementById('btnClearContribTarget'),
   btnCopyContribTpl: document.getElementById('btnCopyContribTpl'),
+  feedbackOverlay: document.getElementById('feedbackOverlay'),
+  feedbackSpotInfo: document.getElementById('feedbackSpotInfo'),
+  feedbackCatPills: document.getElementById('feedbackCatPills'),
+  feedbackCommentInput: document.getElementById('feedbackCommentInput'),
+  feedbackError: document.getElementById('feedbackError'),
+  feedbackChannelHint: document.getElementById('feedbackChannelHint'),
+  btnCloseFeedback: document.getElementById('btnCloseFeedback'),
+  btnSubmitFeedback: document.getElementById('btnSubmitFeedback'),
   toast: document.getElementById('toast'),
 };
 
@@ -167,6 +176,9 @@ const app = {
   activeDailyAttemptNo: 1,  // 1 = 当日首通, >=2 = 复盘重刷
   lastShareCardCanvas: null,
   lastShareCardFilename: 'nte-tuxun-score.png',
+  feedbackTargetSpot: null,
+  feedbackCategory: 'other',
+  feedbackBusy: false,
   preloadedImageUrls: new Set(),
   packSelectedIds: [],
   contribTargetSpot: null, // optional spot targeted for 4K remake
@@ -975,8 +987,15 @@ function showFinalSummary() {
         <div class="r-name">R${r.roundIndex} · ${escapeHtml(r.spot.title)}</div>
         <div class="r-sub">${r.timedOut ? '⏱ 超时未标点' : `误差 ${escapeHtml(r.distanceText)}`}</div>
       </div>
-      <div class="r-score">${r.score}</div>
+      <div class="round-item-right">
+        <div class="r-score">${r.score}</div>
+        <button class="btn-round-fb" type="button" title="吐槽或反馈这道题的问题">💬</button>
+      </div>
     `;
+    const fbBtn = row.querySelector('.btn-round-fb');
+    if (fbBtn) {
+      fbBtn.addEventListener('click', () => openFeedbackModal(r.spot));
+    }
     dom.sumRoundList.appendChild(row);
   }
 
@@ -1166,6 +1185,108 @@ function closeContributeModal() {
   }
 }
 
+const FEEDBACK_CATEGORY_LABELS = {
+  coord_wrong: '位置/罗盘标歪了',
+  pano_glitch: '全景穿帮/太糊了',
+  diff_wrong: '难度标得不对',
+  hint_issue: '提示太明显/误导',
+  other: '纯吐槽/其他建议',
+};
+
+function getFeedbackEndpoint() {
+  const cfg = submitModal && typeof submitModal.getConfig === 'function' ? submitModal.getConfig() : {};
+  const apiBase = String(cfg.submitApiBase || '').trim().replace(/\/+$/, '');
+  if (apiBase) {
+    return { mode: 'cloud', url: `${apiBase}/v1/feedback`, hint: '🌐 匿名直传云端反馈榜单，作者定期按吐槽数修题' };
+  }
+  const host = window.location.hostname;
+  if (window.location.protocol.startsWith('http') && (host === '127.0.0.1' || host === 'localhost')) {
+    return { mode: 'local', url: '/api/feedback', hint: '🖥️ 本地调试模式：反馈将写入 submissions/feedback.jsonl' };
+  }
+  return { mode: 'offline', url: '', hint: '📋 纯静态模式：点击将复制反馈文案，可直接发 B站评论区给作者' };
+}
+
+function openFeedbackModal(spot) {
+  if (!spot || !dom.feedbackOverlay) return;
+  app.feedbackTargetSpot = spot;
+  app.feedbackCategory = 'other';
+  if (dom.feedbackSpotInfo) {
+    dom.feedbackSpotInfo.textContent = `${spot.title}（${getDifficultyLabel(spot.difficulty)}）`;
+  }
+  if (dom.feedbackCommentInput) dom.feedbackCommentInput.value = '';
+  if (dom.feedbackError) {
+    dom.feedbackError.textContent = '';
+    dom.feedbackError.classList.add('hidden');
+  }
+  if (dom.feedbackCatPills) {
+    for (const btn of dom.feedbackCatPills.querySelectorAll('.feedback-cat-pill')) {
+      btn.classList.toggle('active', btn.dataset.cat === app.feedbackCategory);
+    }
+  }
+  const ep = getFeedbackEndpoint();
+  if (dom.feedbackChannelHint) dom.feedbackChannelHint.textContent = ep.hint;
+  if (dom.btnSubmitFeedback) {
+    dom.btnSubmitFeedback.textContent = ep.mode === 'offline' ? '📋 复制吐槽反馈' : '🚀 发送吐槽反馈';
+  }
+  dom.feedbackOverlay.classList.remove('hidden');
+}
+
+function closeFeedbackModal() {
+  if (dom.feedbackOverlay) dom.feedbackOverlay.classList.add('hidden');
+}
+
+async function submitSpotFeedback() {
+  if (app.feedbackBusy || !app.feedbackTargetSpot) return;
+  const spot = app.feedbackTargetSpot;
+  const category = app.feedbackCategory || 'other';
+  const comment = (dom.feedbackCommentInput ? dom.feedbackCommentInput.value : '').trim();
+  if (dom.feedbackError) {
+    dom.feedbackError.textContent = '';
+    dom.feedbackError.classList.add('hidden');
+  }
+
+  const ep = getFeedbackEndpoint();
+  if (ep.mode === 'offline') {
+    const label = FEEDBACK_CATEGORY_LABELS[category] || category;
+    const text = `[海特洛图寻反馈] ${spot.id} (${spot.title}) | ${label}${comment ? ` | ${comment}` : ''}`;
+    await copyToClipboard(text, '吐槽反馈文案已复制，发给作者或贴到 B 站评论区即可！');
+    closeFeedbackModal();
+    return;
+  }
+
+  app.feedbackBusy = true;
+  const prevText = dom.btnSubmitFeedback ? dom.btnSubmitFeedback.textContent : '';
+  if (dom.btnSubmitFeedback) {
+    dom.btnSubmitFeedback.disabled = true;
+    dom.btnSubmitFeedback.textContent = '⏳ 发送中...';
+  }
+  try {
+    const res = await fetch(ep.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ spotId: spot.id, category, comment }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      const errMsg = data.error || (Array.isArray(data.errors) && data.errors.join('；')) || `发送失败（HTTP ${res.status}）`;
+      throw new Error(errMsg);
+    }
+    showToast('收到你的吐槽反馈啦！作者会按反馈热度定期修题～');
+    closeFeedbackModal();
+  } catch (err) {
+    if (dom.feedbackError) {
+      dom.feedbackError.textContent = err.message || String(err);
+      dom.feedbackError.classList.remove('hidden');
+    }
+  } finally {
+    app.feedbackBusy = false;
+    if (dom.btnSubmitFeedback) {
+      dom.btnSubmitFeedback.disabled = false;
+      dom.btnSubmitFeedback.textContent = prevText || '🚀 发送吐槽反馈';
+    }
+  }
+}
+
 async function copyContributeTemplate(targetSpot = null) {
   const s = targetSpot || (submitModal ? submitModal.getTargetSpot() : null);
   const lines = s
@@ -1335,6 +1456,33 @@ function bindUI() {
       const lastRecord = app.results[app.results.length - 1];
       openContributeModal(lastRecord ? lastRecord.spot : null);
     });
+  }
+  if (dom.btnOpenSpotFeedback) {
+    dom.btnOpenSpotFeedback.addEventListener('click', () => {
+      const lastRecord = app.results[app.results.length - 1];
+      if (lastRecord && lastRecord.spot) openFeedbackModal(lastRecord.spot);
+    });
+  }
+  if (dom.btnCloseFeedback) {
+    dom.btnCloseFeedback.addEventListener('click', () => closeFeedbackModal());
+  }
+  if (dom.feedbackOverlay) {
+    dom.feedbackOverlay.addEventListener('click', (e) => {
+      if (e.target === dom.feedbackOverlay) closeFeedbackModal();
+    });
+  }
+  if (dom.feedbackCatPills) {
+    dom.feedbackCatPills.addEventListener('click', (e) => {
+      const btn = e.target.closest('.feedback-cat-pill');
+      if (!btn || !btn.dataset.cat) return;
+      app.feedbackCategory = btn.dataset.cat;
+      for (const b of dom.feedbackCatPills.querySelectorAll('.feedback-cat-pill')) {
+        b.classList.toggle('active', b === btn);
+      }
+    });
+  }
+  if (dom.btnSubmitFeedback) {
+    dom.btnSubmitFeedback.addEventListener('click', () => submitSpotFeedback());
   }
   submitModal = initSubmitModal({
     showToast,

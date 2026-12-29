@@ -7,9 +7,12 @@
  * Endpoints:
  *   GET    /v1/health                  - 健康检查
  *   POST   /v1/submissions             - 接收前端投稿（4~18 帧抽帧图 + 大地图截图）
+ *   POST   /v1/feedback                - 接收单题玩家吐槽/反馈（按题聚合统计劣质题）
  *   GET    /v1/admin/submissions       - (Bearer ADMIN_TOKEN) 查看待审投稿列表（支持 ?blind=1）
  *   GET    /v1/admin/submissions/:id   - (Bearer ADMIN_TOKEN) 拉取单条投稿元数据与全部分片图片
  *   DELETE /v1/admin/submissions/:id   - (Bearer ADMIN_TOKEN) 删除已拉取投稿，回收 D1 存储空间
+ *   GET    /v1/admin/feedback          - (Bearer ADMIN_TOKEN) 按吐槽数降序拉取单题反馈排行榜
+ *   DELETE /v1/admin/feedback/:spotId  - (Bearer ADMIN_TOKEN) 修复或下架题目后清空该题吐槽记录
  */
 
 const DATA_URL_PREFIX_RE = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
@@ -18,6 +21,13 @@ const SAFE_SPOT_ID_RE = /^[a-zA-Z0-9_-]{2,64}$/;
 const ALLOWED_DIFFS = new Set(["easy", "normal", "hard", "troll"]);
 const ALLOWED_TIERS = new Set(["standard", "hd", "4k"]);
 const ALLOWED_SOURCES = new Set(["video", "images"]);
+const ALLOWED_FEEDBACK_CATEGORIES = new Set([
+  "coord_wrong",
+  "pano_glitch",
+  "diff_wrong",
+  "hint_issue",
+  "other",
+]);
 
 function getNumEnv(env, key, fallback) {
   const n = Number(env && env[key]);
@@ -231,6 +241,11 @@ export function validateSubmissionPayload(payload, limits = {}) {
     errors.push("sourceType 必须是 video 或 images");
   }
 
+  const spotTitle = String(payload.spotTitle || "").trim();
+  if (spotTitle.length > 60) {
+    errors.push("点位标题不能超过 60 字");
+  }
+
   const note = String(payload.note || "").trim();
   if (note.length > 240) {
     errors.push("备注说明不能超过 240 字");
@@ -294,6 +309,7 @@ export function validateSubmissionPayload(payload, limits = {}) {
       sourceType,
       uidMasked,
       blindReview,
+      spotTitle,
       note,
       frames,
       mapFile,
@@ -398,8 +414,8 @@ async function handleSubmit(request, env, corsHeaders) {
       `INSERT INTO submissions (
         id, created_at, created_ts, status, mode, remake_spot_id,
         author, author_url, difficulty, quality_tier, source_type,
-        uid_masked, blind_review, note, frame_count, has_map_shot, total_kb, ip_hash
-      ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        uid_masked, blind_review, spot_title, note, frame_count, has_map_shot, total_kb, ip_hash
+      ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       subId,
       createdAt,
@@ -413,6 +429,7 @@ async function handleSubmit(request, env, corsHeaders) {
       c.sourceType,
       c.uidMasked ? 1 : 0,
       c.blindReview ? 1 : 0,
+      c.spotTitle,
       c.note,
       c.frames.length,
       c.mapFile ? 1 : 0,
@@ -472,13 +489,13 @@ async function handleAdminList(request, env, corsHeaders) {
       ? env.DB.prepare(
           `SELECT id, created_at, status, mode, remake_spot_id, author, author_url,
                   difficulty, quality_tier, source_type, uid_masked, blind_review,
-                  note, frame_count, has_map_shot, total_kb
+                  spot_title, note, frame_count, has_map_shot, total_kb
            FROM submissions ORDER BY created_ts DESC LIMIT 100`,
         )
       : env.DB.prepare(
           `SELECT id, created_at, status, mode, remake_spot_id, author, author_url,
                   difficulty, quality_tier, source_type, uid_masked, blind_review,
-                  note, frame_count, has_map_shot, total_kb
+                  spot_title, note, frame_count, has_map_shot, total_kb
            FROM submissions WHERE status = ? ORDER BY created_ts DESC LIMIT 100`,
         ).bind(status);
 
@@ -497,6 +514,7 @@ async function handleAdminList(request, env, corsHeaders) {
     sourceType: r.source_type,
     uidMasked: Boolean(r.uid_masked),
     blindReview: Boolean(r.blind_review),
+    spotTitle: blind ? "" : r.spot_title || "",
     note: blind ? "[盲审模式已隐藏备注]" : r.note || "",
     frameCount: Number(r.frame_count) || 0,
     hasMapShot: Boolean(r.has_map_shot),
@@ -517,7 +535,7 @@ async function handleAdminGetOne(request, env, subId, corsHeaders) {
   const row = await env.DB.prepare(
     `SELECT id, created_at, status, mode, remake_spot_id, author, author_url,
             difficulty, quality_tier, source_type, uid_masked, blind_review,
-            note, frame_count, has_map_shot, total_kb
+            spot_title, note, frame_count, has_map_shot, total_kb
      FROM submissions WHERE id = ?`,
   )
     .bind(subId)
@@ -559,6 +577,7 @@ async function handleAdminGetOne(request, env, subId, corsHeaders) {
         sourceType: row.source_type,
         uidMasked: Boolean(row.uid_masked),
         blindReview: Boolean(row.blind_review),
+        spotTitle: row.spot_title || "",
         note: row.note || "",
         frameCount: Number(row.frame_count) || 0,
         hasMapShot: Boolean(row.has_map_shot),
@@ -587,6 +606,164 @@ async function handleAdminDelete(request, env, subId, corsHeaders) {
   return jsonResp({ ok: true, deleted: subId }, 200, corsHeaders);
 }
 
+export function validateFeedbackPayload(payload) {
+  const errors = [];
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { ok: false, errors: ["反馈请求体必须是 JSON 对象"] };
+  }
+  const spotId = String(payload.spotId || "").trim();
+  if (!SAFE_SPOT_ID_RE.test(spotId)) {
+    errors.push("spotId 格式不合法");
+  }
+  const category = String(payload.category || "other").trim();
+  if (!ALLOWED_FEEDBACK_CATEGORIES.has(category)) {
+    errors.push("反馈分类不合法");
+  }
+  const comment = String(payload.comment || "").trim();
+  if (comment.length > 160) {
+    errors.push("吐槽说明不能超过 160 字");
+  }
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+  return { ok: true, clean: { spotId, category, comment } };
+}
+
+async function handlePostFeedback(request, env, corsHeaders) {
+  if (!isOriginAllowed(request, env)) {
+    return jsonResp({ ok: false, error: "当前来源未在允许白名单内" }, 403, corsHeaders);
+  }
+  let bodyText;
+  try {
+    bodyText = await request.text();
+  } catch (_) {
+    return jsonResp({ ok: false, error: "读取反馈内容失败" }, 400, corsHeaders);
+  }
+  if (bodyText.length > 4096) {
+    return jsonResp({ ok: false, error: "反馈内容过长" }, 413, corsHeaders);
+  }
+  let payload;
+  try {
+    payload = JSON.parse(bodyText);
+  } catch (_) {
+    return jsonResp({ ok: false, error: "反馈内容不是合法 JSON" }, 400, corsHeaders);
+  }
+
+  const check = validateFeedbackPayload(payload);
+  if (!check.ok) {
+    return jsonResp({ ok: false, error: check.errors[0], errors: check.errors }, 400, corsHeaders);
+  }
+
+  const clientIp =
+    request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For") ||
+    "unknown";
+  const ipSalt = String((env && env.IP_SALT) || "nte-tuxun-default-salt");
+  const ipHash = (await sha256Hex(`${ipSalt}:${clientIp}`)).slice(0, 32);
+  const nowTs = Math.floor(Date.now() / 1000);
+
+  const dupRow = await env.DB.prepare(
+    "SELECT COUNT(*) AS cnt FROM spot_feedback WHERE ip_hash = ? AND spot_id = ? AND created_ts >= ?",
+  )
+    .bind(ipHash, check.clean.spotId, nowTs - 600)
+    .first();
+  if ((dupRow && Number(dupRow.cnt)) >= 1) {
+    return jsonResp(
+      { ok: false, error: "你刚刚已经反馈过这道题啦，作者收到后会尽快查看～" },
+      429,
+      corsHeaders,
+    );
+  }
+
+  const hourRow = await env.DB.prepare(
+    "SELECT COUNT(*) AS cnt FROM spot_feedback WHERE ip_hash = ? AND created_ts >= ?",
+  )
+    .bind(ipHash, nowTs - 3600)
+    .first();
+  if ((hourRow && Number(hourRow.cnt)) >= 20) {
+    return jsonResp(
+      { ok: false, error: "反馈太频繁啦，请稍后再试～" },
+      429,
+      corsHeaders,
+    );
+  }
+
+  const createdAt = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO spot_feedback (spot_id, category, comment, created_at, created_ts, ip_hash)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(check.clean.spotId, check.clean.category, check.clean.comment, createdAt, nowTs, ipHash)
+    .run();
+
+  return jsonResp(
+    { ok: true, spotId: check.clean.spotId, category: check.clean.category, createdAt },
+    201,
+    corsHeaders,
+  );
+}
+
+async function handleAdminFeedbackList(request, env, corsHeaders) {
+  if (!checkAdminAuth(request, env)) {
+    return jsonResp({ ok: false, error: "Unauthorized" }, 401, corsHeaders);
+  }
+  const res = await env.DB.prepare(
+    `SELECT id, spot_id, category, comment, created_at, created_ts
+     FROM spot_feedback ORDER BY created_ts DESC LIMIT 1000`,
+  ).all();
+  const rows = (res && res.results) || [];
+
+  const bySpot = new Map();
+  for (const r of rows) {
+    let entry = bySpot.get(r.spot_id);
+    if (!entry) {
+      entry = {
+        spotId: r.spot_id,
+        totalCount: 0,
+        byCategory: {},
+        latestAt: r.created_at,
+        latestTs: Number(r.created_ts) || 0,
+        recentComments: [],
+      };
+      bySpot.set(r.spot_id, entry);
+    }
+    entry.totalCount += 1;
+    entry.byCategory[r.category] = (entry.byCategory[r.category] || 0) + 1;
+    if ((Number(r.created_ts) || 0) > entry.latestTs) {
+      entry.latestTs = Number(r.created_ts) || 0;
+      entry.latestAt = r.created_at;
+    }
+    if (r.comment && entry.recentComments.length < 5) {
+      entry.recentComments.push({
+        category: r.category,
+        comment: r.comment,
+        createdAt: r.created_at,
+      });
+    }
+  }
+
+  const summary = [...bySpot.values()]
+    .sort((a, b) => b.totalCount - a.totalCount || b.latestTs - a.latestTs)
+    .map(({ latestTs, ...rest }) => rest);
+
+  return jsonResp(
+    { ok: true, totalFeedback: rows.length, spotCount: summary.length, summary },
+    200,
+    corsHeaders,
+  );
+}
+
+async function handleAdminFeedbackDelete(request, env, spotId, corsHeaders) {
+  if (!checkAdminAuth(request, env)) {
+    return jsonResp({ ok: false, error: "Unauthorized" }, 401, corsHeaders);
+  }
+  if (!SAFE_SPOT_ID_RE.test(spotId)) {
+    return jsonResp({ ok: false, error: "Invalid spotId" }, 400, corsHeaders);
+  }
+  await env.DB.prepare("DELETE FROM spot_feedback WHERE spot_id = ?").bind(spotId).run();
+  return jsonResp({ ok: true, clearedSpotId: spotId }, 200, corsHeaders);
+}
+
 export default {
   async fetch(request, env) {
     const corsHeaders = buildCorsHeaders(request, env);
@@ -610,8 +787,22 @@ export default {
         return await handleSubmit(request, env, corsHeaders);
       }
 
+      if (request.method === "POST" && path === "/v1/feedback") {
+        return await handlePostFeedback(request, env, corsHeaders);
+      }
+
       if (request.method === "GET" && path === "/v1/admin/submissions") {
         return await handleAdminList(request, env, corsHeaders);
+      }
+
+      if (request.method === "GET" && path === "/v1/admin/feedback") {
+        return await handleAdminFeedbackList(request, env, corsHeaders);
+      }
+
+      const adminFbMatch = /^\/v1\/admin\/feedback\/([^/]+)$/.exec(path);
+      if (adminFbMatch && request.method === "DELETE") {
+        const spotId = decodeURIComponent(adminFbMatch[1]);
+        return await handleAdminFeedbackDelete(request, env, spotId, corsHeaders);
       }
 
       const adminSubMatch = /^\/v1\/admin\/submissions\/([^/]+)$/.exec(path);

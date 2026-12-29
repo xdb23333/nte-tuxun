@@ -48,6 +48,8 @@ class MockD1 {
     this.submissions = new Map();
     this.files = [];
     this.rateLimits = [];
+    this.feedback = [];
+    this._fbSeq = 1;
   }
 
   prepare(sql) {
@@ -70,6 +72,22 @@ class MockD1 {
           const [ipHash, since] = a;
           const cnt = db.rateLimits.filter((r) => r.ip_hash === ipHash && r.created_ts >= since).length;
           return { results: [{ cnt }] };
+        }
+        if (normSql.startsWith("SELECT COUNT(*) AS cnt FROM spot_feedback WHERE ip_hash = ? AND spot_id = ?")) {
+          const [ipHash, spotId, since] = a;
+          const cnt = db.feedback.filter(
+            (r) => r.ip_hash === ipHash && r.spot_id === spotId && r.created_ts >= since,
+          ).length;
+          return { results: [{ cnt }] };
+        }
+        if (normSql.startsWith("SELECT COUNT(*) AS cnt FROM spot_feedback WHERE ip_hash = ? AND created_ts")) {
+          const [ipHash, since] = a;
+          const cnt = db.feedback.filter((r) => r.ip_hash === ipHash && r.created_ts >= since).length;
+          return { results: [{ cnt }] };
+        }
+        if (normSql.includes("FROM spot_feedback ORDER BY created_ts DESC")) {
+          const rows = [...db.feedback].sort((x, y) => y.created_ts - x.created_ts);
+          return { results: rows };
         }
         if (normSql.includes("FROM submissions WHERE status = ?")) {
           const [status] = a;
@@ -100,13 +118,30 @@ class MockD1 {
           const [
             id, created_at, created_ts, mode, remake_spot_id,
             author, author_url, difficulty, quality_tier, source_type,
-            uid_masked, blind_review, note, frame_count, has_map_shot, total_kb, ip_hash,
+            uid_masked, blind_review, spot_title, note, frame_count, has_map_shot, total_kb, ip_hash,
           ] = a;
           db.submissions.set(id, {
             id, created_at, created_ts, status: "pending", mode, remake_spot_id,
             author, author_url, difficulty, quality_tier, source_type,
-            uid_masked, blind_review, note, frame_count, has_map_shot, total_kb, ip_hash,
+            uid_masked, blind_review, spot_title, note, frame_count, has_map_shot, total_kb, ip_hash,
           });
+          return { success: true };
+        }
+        if (normSql.startsWith("INSERT INTO spot_feedback")) {
+          const [spot_id, category, comment, created_at, created_ts, ip_hash] = a;
+          db.feedback.push({
+            id: db._fbSeq++,
+            spot_id,
+            category,
+            comment,
+            created_at,
+            created_ts,
+            ip_hash,
+          });
+          return { success: true };
+        }
+        if (normSql.startsWith("DELETE FROM spot_feedback WHERE spot_id = ?")) {
+          db.feedback = db.feedback.filter((f) => f.spot_id !== a[0]);
           return { success: true };
         }
         if (normSql.startsWith("INSERT INTO submission_files") && normSql.includes("'frame'")) {
@@ -307,4 +342,62 @@ test("end-to-end submit, chunked D1 storage, rate limit, admin blind list, fetch
   assert.equal(delRes.status, 200);
   assert.equal(db.submissions.has(sub1Json.id), false);
   assert.equal(db.files.filter((f) => f.submission_id === sub1Json.id).length, 0);
+});
+
+test("spot feedback submission, dedupe rate limit, ranking aggregation, and admin clear", async () => {
+  const db = new MockD1();
+  const env = {
+    DB: db,
+    ADMIN_TOKEN: "super-secret-admin-token-123456",
+    IP_SALT: "random-salt-xyz",
+    ALLOWED_ORIGINS: "https://tuxun.example.com",
+  };
+
+  const postFb = (ip, body) =>
+    worker.fetch(
+      new Request("https://api.example.com/v1/feedback", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://tuxun.example.com",
+          "CF-Connecting-IP": ip,
+        },
+        body: JSON.stringify(body),
+      }),
+      env,
+    );
+
+  // Two players report spot_bad_01, one reports spot_ok_02
+  assert.equal((await postFb("198.51.100.1", { spotId: "spot_bad_01", category: "coord_wrong", comment: "偏移了半条街" })).status, 201);
+  // Same IP repeating same spot within 10 min is rate-limited
+  assert.equal((await postFb("198.51.100.1", { spotId: "spot_bad_01", category: "coord_wrong", comment: "重复点" })).status, 429);
+  assert.equal((await postFb("198.51.100.2", { spotId: "spot_bad_01", category: "pano_glitch", comment: "有接缝" })).status, 201);
+  assert.equal((await postFb("198.51.100.3", { spotId: "spot_ok_02", category: "diff_wrong", comment: "太简单了" })).status, 201);
+
+  // Admin summary ranked by count desc
+  const listRes = await worker.fetch(
+    new Request("https://api.example.com/v1/admin/feedback", {
+      headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}` },
+    }),
+    env,
+  );
+  assert.equal(listRes.status, 200);
+  const data = await listRes.json();
+  assert.equal(data.totalFeedback, 3);
+  assert.equal(data.summary[0].spotId, "spot_bad_01");
+  assert.equal(data.summary[0].totalCount, 2);
+  assert.equal(data.summary[0].byCategory.coord_wrong, 1);
+  assert.equal(data.summary[0].byCategory.pano_glitch, 1);
+  assert.equal(data.summary[1].spotId, "spot_ok_02");
+
+  // Clear feedback for spot_bad_01 after fixing it
+  const clearRes = await worker.fetch(
+    new Request("https://api.example.com/v1/admin/feedback/spot_bad_01", {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${env.ADMIN_TOKEN}` },
+    }),
+    env,
+  );
+  assert.equal(clearRes.status, 200);
+  assert.equal(db.feedback.filter((f) => f.spot_id === "spot_bad_01").length, 0);
 });
