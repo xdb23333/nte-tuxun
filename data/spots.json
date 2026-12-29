@@ -1625,6 +1625,30 @@
         "樱花",
         "整人"
       ]
+    },
+    {
+      "id": "vid_20261229201133",
+      "city": "hethereau",
+      "title": "灰砖卷帘门内巷尽头小院",
+      "district": "海特洛主城区 · 北部",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261229201133.webp",
+      "x": 0.4183,
+      "y": 0.2257,
+      "northOffsetDeg": 14.3,
+      "minPitchDeg": -24.8,
+      "maxPitchDeg": 24.8,
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "灰砖墙、三扇紧闭的深色卷帘门与矮绿植花坛围出的隐蔽内院小巷。",
+      "tags": [
+        "背街小巷",
+        "卷帘门",
+        "整人"
+      ]
     }
   ]
 }
