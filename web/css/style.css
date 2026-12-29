@@ -87,6 +87,28 @@ button, input, select, textarea {
 }
 #panoCanvas.dragging { cursor: grabbing; }
 
+.pano-loading {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  z-index: 15; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 11px;
+  padding: 12px 20px; border-radius: 999px;
+  background: rgba(8, 13, 25, 0.86);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #e0f2fe; font-size: 13.5px; font-weight: 700; letter-spacing: 0.02em;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+.pano-spinner {
+  width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;
+  border: 2.5px solid rgba(56, 189, 248, 0.25);
+  border-top-color: #38bdf8;
+  border-right-color: #f472b6;
+  animation: panoSpin 0.78s linear infinite;
+}
+@keyframes panoSpin {
+  to { transform: rotate(360deg); }
+}
+
 /* ====== Compass Strip ====== */
 .compass-wrap {
   position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
@@ -704,6 +726,27 @@ button, input, select, textarea {
 }
 .example-lightbox-card img {
   width: 100%; border-radius: 10px; display: block;
+}
+.share-card-modal {
+  width: min(94vw, 560px); max-height: 92dvh;
+  background: rgba(13, 19, 34, 0.98);
+  border: 1px solid var(--border-strong);
+  border-radius: 20px; padding: 18px;
+  display: flex; flex-direction: column; gap: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+}
+.share-card-preview-wrap {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  border-radius: 14px; padding: 6px;
+  background: rgba(5, 8, 16, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+.share-card-preview-img {
+  width: 100%; height: auto; display: block; border-radius: 10px;
+  -webkit-touch-callout: default; user-select: auto;
+}
+.share-card-footer {
+  flex-wrap: wrap; gap: 8px;
 }
 .contribute-intro { font-size: 13px; color: #cbd5e1; line-height: 1.65; }
 .guide-steps { display: flex; flex-direction: column; gap: 8px; }

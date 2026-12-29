@@ -8,6 +8,7 @@ export const MAX_ROUND_SCORE = 5000;
 export const TROLL_HINT_TEXT = '我在整你还想要提示？';
 
 export const DIFFICULTY_META = {
+  regular: { key: 'regular', label: '常规混抽', shortLabel: '常规' },
   all: { key: 'all', label: '全部混抽', shortLabel: '全部' },
   easy: { key: 'easy', label: '简单观光', shortLabel: '简单' },
   normal: { key: 'normal', label: '中等日常', shortLabel: '中等' },
@@ -63,6 +64,9 @@ export function filterSpotsByCity(spots, cityId = 'hethereau') {
 export function filterSpotsByDifficulty(spots, difficulty = 'all') {
   if (!Array.isArray(spots)) return [];
   if (!difficulty || difficulty === 'all') return spots.slice();
+  if (difficulty === 'regular') {
+    return spots.filter((s) => (s.difficulty || 'normal') !== 'troll');
+  }
   return spots.filter((s) => (s.difficulty || 'normal') === difficulty);
 }
 
@@ -176,15 +180,19 @@ export function getChinaDateKey(date = new Date()) {
 
 /**
  * 基于日期键确定性抽取每日挑战 5 道点位（先按 id 稳定排序再 seeded Fisher-Yates 洗牌）。
+ * 默认排除整人（troll）难度，除非显式传入 includeTroll: true 或题库内仅剩整人题。
  */
-export function sampleDailySpots(spots, dateKey = getChinaDateKey(), desiredRounds = 5) {
+export function sampleDailySpots(spots, dateKey = getChinaDateKey(), desiredRounds = 5, options = {}) {
   if (!Array.isArray(spots) || spots.length === 0 || desiredRounds <= 0) {
     return [];
   }
-  const stable = spots
-    .filter((s) => s && typeof s.id === 'string')
-    .slice()
-    .sort((a, b) => a.id.localeCompare(b.id));
+  const includeTroll = Boolean(options && options.includeTroll);
+  const validSpots = spots.filter((s) => s && typeof s.id === 'string');
+  const nonTroll = includeTroll
+    ? validSpots
+    : validSpots.filter((s) => (s.difficulty || 'normal') !== 'troll');
+  const source = nonTroll.length > 0 ? nonTroll : validSpots;
+  const stable = source.slice().sort((a, b) => a.id.localeCompare(b.id));
   if (stable.length === 0) return [];
   const targetCount = Math.min(desiredRounds, stable.length);
   const seed = hashString32(`nte-tuxun-daily::${dateKey}`);

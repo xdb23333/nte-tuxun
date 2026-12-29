@@ -99,6 +99,7 @@ test('filterSpotsByDifficulty filters easy/normal/hard/troll and all cleanly', a
     { id: '5' },
   ];
   assert.equal(filterSpotsByDifficulty(pool, 'all').length, 5);
+  assert.deepEqual(filterSpotsByDifficulty(pool, 'regular').map(s => s.id), ['1', '2', '3', '5']);
   assert.deepEqual(filterSpotsByDifficulty(pool, 'easy').map(s => s.id), ['1']);
   assert.deepEqual(filterSpotsByDifficulty(pool, 'normal').map(s => s.id), ['2', '5']);
   assert.deepEqual(filterSpotsByDifficulty(pool, 'troll').map(s => s.id), ['4']);
@@ -250,6 +251,7 @@ test('getChinaDateKey uses UTC+8 boundary and sampleDailySpots is deterministic 
   const pool = Array.from({ length: 20 }, (_, i) => ({
     id: `spot_${String(i + 1).padStart(2, '0')}`,
     title: `点位 ${i + 1}`,
+    difficulty: i % 4 === 0 ? 'troll' : 'normal',
   }));
   const reversed = pool.slice().reverse();
 
@@ -261,8 +263,17 @@ test('getChinaDateKey uses UTC+8 boundary and sampleDailySpots is deterministic 
   assert.equal(new Set(d1a).size, 5);
   assert.deepEqual(d1a, d1b);
   assert.notDeepEqual(d1a, d2);
+  // Daily challenge must exclude troll spots by default
+  const byId = new Map(pool.map((s) => [s.id, s]));
+  assert.ok(d1a.every((id) => byId.get(id).difficulty !== 'troll'));
+  assert.ok(d2.every((id) => byId.get(id).difficulty !== 'troll'));
 
-  assert.equal(sampleDailySpots(pool.slice(0, 3), '2026-12-29', 5).length, 3);
+  assert.equal(sampleDailySpots(pool.slice(0, 3), '2026-12-29', 5).length, 2);
+  assert.equal(sampleDailySpots(pool.slice(1, 4), '2026-12-29', 5).length, 3);
+  assert.equal(
+    sampleDailySpots([{ id: 't1', difficulty: 'troll' }, { id: 't2', difficulty: 'troll' }], '2026-12-29', 5).length,
+    2,
+  );
   assert.deepEqual(sampleDailySpots([], '2026-12-29', 5), []);
 
   const h1 = getDailyInitialHeadingDeg('2026-12-29', 'spot_01');

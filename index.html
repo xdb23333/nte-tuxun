@@ -16,6 +16,12 @@
   <!-- 全屏 360° 全景画布 -->
   <canvas id="panoCanvas"></canvas>
 
+  <!-- 全景加载过渡指示器（避免弱网切题黑屏错觉） -->
+  <div class="pano-loading hidden" id="panoLoading" role="status" aria-live="polite">
+    <span class="pano-spinner" aria-hidden="true"></span>
+    <span id="panoLoadingText">正在前往海特洛街区…</span>
+  </div>
+
   <!-- 顶部校准罗盘 -->
   <div class="compass-wrap hidden" id="compassWrap">
     <div class="compass-track" id="compassTrack"></div>
@@ -123,9 +129,9 @@
       <div class="mode-row">
         <span class="hud-label">选择难度题池</span>
         <div class="diff-pills" id="diffPills">
-          <button class="diff-pill active" data-diff="all" type="button">
-            <strong>全部混抽</strong>
-            <span data-diff-count="all">-- 题</span>
+          <button class="diff-pill active" data-diff="regular" type="button" title="随机抽取简单 / 中等 / 硬核，不含整人题">
+            <strong>常规混抽</strong>
+            <span data-diff-count="regular">-- 题</span>
           </button>
           <button class="diff-pill" data-diff="easy" type="button">
             <strong>简单</strong>
@@ -448,6 +454,29 @@
         </div>
         <div class="pack-footer-actions">
           <button class="btn btn-primary" id="btnSubmitContribution" type="button">🚀 立即提交投稿</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 战绩长图预览与长按保存弹窗（兼容 B站/微信/QQ 手机内置浏览器） -->
+  <div class="overlay hidden" id="shareCardOverlay">
+    <div class="share-card-modal">
+      <div class="pack-head">
+        <div>
+          <div class="brand-pill">🖼️ 战绩分享长图已生成</div>
+          <h2 class="pack-title">手机端请直接长按下方图片保存，电脑端也可点击下载</h2>
+        </div>
+        <button class="btn btn-sm" id="btnCloseShareCard" type="button">关闭</button>
+      </div>
+      <div class="share-card-preview-wrap">
+        <img id="shareCardPreviewImg" class="share-card-preview-img" alt="异环街溜子之战 战绩分享长图" />
+      </div>
+      <div class="pack-footer share-card-footer">
+        <span class="pin-status">💡 B站 App / 微信内直接长按图片即可保存到相册</span>
+        <div class="pack-footer-actions">
+          <button class="btn" id="btnCopyShareFromModal" type="button">📋 复制战绩文案</button>
+          <button class="btn btn-primary" id="btnDownloadShareCard" type="button">⬇️ 下载 PNG 文件</button>
         </div>
       </div>
     </div>
