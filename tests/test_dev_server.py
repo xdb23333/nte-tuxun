@@ -217,6 +217,59 @@ class TestDevServer(unittest.TestCase):
         self.assertIn("qualityTier", errs)
         self.assertIn("hints", errs)
 
+    def test_validate_and_save_submission_persists_frames_and_map_shot(self) -> None:
+        import base64
+        from tools.dev_server import list_pending_submissions, validate_and_save_submission
+
+        fake_jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 120 + b"\xff\xd9"
+        jpeg_url = "data:image/jpeg;base64," + base64.b64encode(fake_jpeg).decode("ascii")
+        fake_png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 120
+        png_url = "data:image/png;base64," + base64.b64encode(fake_png).decode("ascii")
+
+        with tempfile.TemporaryDirectory() as td:
+            sub_root = Path(td) / "pending"
+            payload = {
+                "mode": "new",
+                "author": "测试街溜子",
+                "authorUrl": "https://space.bilibili.com/123456",
+                "difficulty": "hard",
+                "qualityTier": "4k",
+                "sourceType": "video",
+                "uidMasked": True,
+                "blindReview": True,
+                "note": "在游乐场西边找到的角落",
+                "frames": [jpeg_url] * 6,
+                "mapShot": png_url,
+            }
+            meta, errors = validate_and_save_submission(payload, sub_root)
+            self.assertEqual(errors, [])
+            self.assertIsNotNone(meta)
+            assert meta is not None
+            self.assertEqual(meta["frameCount"], 6)
+            self.assertEqual(meta["mapShot"], "map_shot.png")
+            self.assertTrue((sub_root / meta["id"] / "frames" / "frame_01.jpg").exists())
+            self.assertTrue((sub_root / meta["id"] / "frames" / "frame_06.jpg").exists())
+            self.assertTrue((sub_root / meta["id"] / "map_shot.png").exists())
+
+            listed = list_pending_submissions(sub_root)
+            self.assertEqual(len(listed), 1)
+            self.assertEqual(listed[0]["id"], meta["id"])
+
+            # Reject missing mapShot for new mode, spoofed magic header, and unsafe URL
+            bad_payload = {
+                "mode": "new",
+                "author": "",
+                "authorUrl": "javascript:alert(1)",
+                "frames": ["data:image/jpeg;base64," + base64.b64encode(b"NOT_A_JPEG" * 20).decode("ascii")] * 4,
+            }
+            bad_meta, bad_errs = validate_and_save_submission(bad_payload, sub_root)
+            self.assertIsNone(bad_meta)
+            joined = " | ".join(bad_errs)
+            self.assertIn("昵称", joined)
+            self.assertIn("https://", joined)
+            self.assertIn("文件头", joined)
+            self.assertIn("位置截图", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@
 import { PanoViewer } from './pano-viewer.js';
 import { HethereauMapCanvas } from './map-canvas.js';
 import { downloadShareCardPng, renderShareCardCanvas } from './share-card.js';
+import { initSubmitModal } from './submit-modal.js';
 import {
   DIFFICULTY_META,
   MAX_ROUND_SCORE,
@@ -918,27 +919,22 @@ function closePackBuilder() {
   dom.packOverlay.classList.add('hidden');
 }
 
+let submitModal = null;
+
 function openContributeModal(targetSpot = null) {
-  if (!dom.contributeOverlay) return;
-  app.contribTargetSpot = targetSpot || null;
-  if (dom.contribTargetBanner && dom.contribTargetText) {
-    if (app.contribTargetSpot) {
-      dom.contribTargetText.textContent = `✨ 正在认领老题高画质重拍：${app.contribTargetSpot.title}（${app.contribTargetSpot.id}）`;
-      dom.contribTargetBanner.classList.remove('hidden');
-    } else {
-      dom.contribTargetBanner.classList.add('hidden');
-    }
+  if (submitModal) {
+    submitModal.open(targetSpot || null);
   }
-  dom.contributeOverlay.classList.remove('hidden');
 }
 
 function closeContributeModal() {
-  if (!dom.contributeOverlay) return;
-  dom.contributeOverlay.classList.add('hidden');
+  if (submitModal) {
+    submitModal.close();
+  }
 }
 
-async function copyContributeTemplate() {
-  const s = app.contribTargetSpot;
+async function copyContributeTemplate(targetSpot = null) {
+  const s = targetSpot || (submitModal ? submitModal.getTargetSpot() : null);
   const lines = s
     ? [
         '【异环街溜子之战 · 高画质重拍投稿】',
@@ -1067,20 +1063,10 @@ function bindUI() {
       openContributeModal(lastRecord ? lastRecord.spot : null);
     });
   }
-  if (dom.btnCloseContribute) {
-    dom.btnCloseContribute.addEventListener('click', () => closeContributeModal());
-  }
-  if (dom.contributeOverlay) {
-    dom.contributeOverlay.addEventListener('click', (e) => {
-      if (e.target === dom.contributeOverlay) closeContributeModal();
-    });
-  }
-  if (dom.btnClearContribTarget) {
-    dom.btnClearContribTarget.addEventListener('click', () => openContributeModal(null));
-  }
-  if (dom.btnCopyContribTpl) {
-    dom.btnCopyContribTpl.addEventListener('click', () => copyContributeTemplate());
-  }
+  submitModal = initSubmitModal({
+    showToast,
+    copyTemplate: (spot) => copyContributeTemplate(spot),
+  });
   if (dom.btnClosePack) {
     dom.btnClosePack.addEventListener('click', () => closePackBuilder());
   }

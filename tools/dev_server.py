@@ -7,18 +7,23 @@
 
 from __future__ import annotations
 
+import base64
+import datetime
 import functools
 import http.server
 import json
 import math
 import mimetypes
 import os
+import re
+import secrets
 import tempfile
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 SPOTS_FILE = ROOT / "data" / "spots.json"
+SUBMISSIONS_DIR = ROOT / "submissions" / "pending"
 HOST = "127.0.0.1"
 PORT = 8765
 
@@ -226,6 +231,176 @@ def list_panoramas(root: Path) -> list[dict[str, Any]]:
     return items
 
 
+_DATA_URL_RE = re.compile(r"^data:image/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$", re.IGNORECASE)
+_SAFE_SPOT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{2,64}$")
+
+
+def _decode_image_data_url(data_url: Any, max_bytes: int) -> tuple[str | None, bytes | None, str | None]:
+    if not isinstance(data_url, str) or not data_url:
+        return None, None, "图片数据为空"
+    m = _DATA_URL_RE.match(data_url.strip())
+    if not m:
+        return None, None, "仅支持 JPEG / PNG / WebP 格式的 Base64 图片"
+    fmt = m.group(1).lower()
+    b64_part = m.group(2)
+    # Quick upper-bound check before decoding
+    if len(b64_part) > int(max_bytes * 1.45) + 64:
+        return None, None, f"单张图片超过体积限制（最大 {max_bytes // 1024} KB）"
+    try:
+        raw = base64.b64decode(b64_part, validate=True)
+    except Exception:
+        return None, None, "Base64 图片解码失败"
+    if len(raw) < 64 or len(raw) > max_bytes:
+        return None, None, f"图片体积异常（{len(raw)} 字节）"
+
+    # Verify binary magic bytes to prevent spoofed payloads
+    if raw[:3] == b"\xff\xd8\xff":
+        ext = "jpg"
+    elif raw[:8] == b"\x89PNG\r\n\x1a\n":
+        ext = "png"
+    elif len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        ext = "webp"
+    else:
+        return None, None, f"图片文件头与 {fmt} 格式不匹配"
+    return ext, raw, None
+
+
+def validate_and_save_submission(
+    payload: Any,
+    submissions_dir: Path = SUBMISSIONS_DIR,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """校验并原子落盘一条玩家投稿（视频抽帧/多图 + 大地图位置截图）到 submissions/pending/<sub_id>/。"""
+    errors: list[str] = []
+    if not isinstance(payload, dict):
+        return None, ["投稿请求体必须是 JSON 对象"]
+
+    mode = str(payload.get("mode", "new")).strip()
+    if mode not in ("new", "remake"):
+        errors.append("mode 必须是 new 或 remake")
+
+    remake_spot_id = str(payload.get("remakeSpotId", "") or "").strip()
+    if mode == "remake":
+        if not _SAFE_SPOT_ID_RE.match(remake_spot_id):
+            errors.append("4K 重拍模式必须提供合法的原题 ID (remakeSpotId)")
+    elif remake_spot_id and not _SAFE_SPOT_ID_RE.match(remake_spot_id):
+        errors.append("remakeSpotId 格式不合法")
+
+    author = str(payload.get("author", "") or "").strip()
+    if not author or len(author) > 40:
+        errors.append("请填写 1～40 字以内的 B站昵称或署名")
+
+    author_url = str(payload.get("authorUrl", "") or "").strip()
+    if author_url and not _is_safe_https_url(author_url):
+        errors.append("主页链接必须以 https:// 开头且不含空白或控制字符")
+
+    difficulty = str(payload.get("difficulty", "normal")).strip()
+    if difficulty not in ("easy", "normal", "hard", "troll"):
+        errors.append("difficulty 必须是 easy / normal / hard / troll")
+
+    quality_tier = str(payload.get("qualityTier", "standard")).strip()
+    if quality_tier not in ("standard", "hd", "4k"):
+        errors.append("qualityTier 必须是 standard / hd / 4k")
+
+    source_type = str(payload.get("sourceType", "video")).strip()
+    if source_type not in ("video", "images"):
+        errors.append("sourceType 必须是 video 或 images")
+
+    note = str(payload.get("note", "") or "").strip()
+    if len(note) > 240:
+        errors.append("备注说明不能超过 240 字")
+
+    uid_masked = bool(payload.get("uidMasked", True))
+    blind_review = bool(payload.get("blindReview", True))
+
+    frames_raw = payload.get("frames")
+    if not isinstance(frames_raw, list) or not (4 <= len(frames_raw) <= 24):
+        errors.append("全景素材至少需要 4 帧、最多 24 帧（建议 10～16 帧）")
+        frames_raw = []
+
+    decoded_frames: list[tuple[str, bytes]] = []
+    total_bytes = 0
+    for idx, f_url in enumerate(frames_raw, 1):
+        ext, raw, err = _decode_image_data_url(f_url, max_bytes=1536 * 1024)
+        if err or ext is None or raw is None:
+            errors.append(f"frames[{idx}]: {err}")
+            if len(errors) >= 6:
+                break
+            continue
+        decoded_frames.append((ext, raw))
+        total_bytes += len(raw)
+
+    map_shot_raw = payload.get("mapShot")
+    decoded_map: tuple[str, bytes] | None = None
+    if map_shot_raw:
+        m_ext, m_raw, m_err = _decode_image_data_url(map_shot_raw, max_bytes=3 * 1024 * 1024)
+        if m_err or m_ext is None or m_raw is None:
+            errors.append(f"位置截图 mapShot: {m_err}")
+        else:
+            decoded_map = (m_ext, m_raw)
+            total_bytes += len(m_raw)
+    elif mode == "new":
+        errors.append("投稿新点位必须上传 1 张包含黄色箭头的大地图位置截图")
+
+    if total_bytes > 16 * 1024 * 1024:
+        errors.append("单次投稿图片总大小不能超过 16 MB")
+
+    if errors:
+        return None, errors
+
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    sub_id = f"sub_{now_utc.strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(3)}"
+    submissions_dir.mkdir(parents=True, exist_ok=True)
+    sub_dir = submissions_dir / sub_id
+    frames_dir = sub_dir / "frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
+
+    frame_names: list[str] = []
+    for idx, (ext, raw) in enumerate(decoded_frames, 1):
+        fname = f"frame_{idx:02d}.{ext}"
+        (frames_dir / fname).write_bytes(raw)
+        frame_names.append(fname)
+
+    map_shot_name = ""
+    if decoded_map is not None:
+        m_ext, m_raw = decoded_map
+        map_shot_name = f"map_shot.{m_ext}"
+        (sub_dir / map_shot_name).write_bytes(m_raw)
+
+    meta = {
+        "id": sub_id,
+        "status": "pending",
+        "createdAt": now_utc.isoformat(),
+        "mode": mode,
+        "remakeSpotId": remake_spot_id or None,
+        "author": author,
+        "authorUrl": author_url or None,
+        "difficulty": difficulty,
+        "qualityTier": quality_tier,
+        "sourceType": source_type,
+        "uidMasked": uid_masked,
+        "blindReview": blind_review,
+        "note": note,
+        "frameCount": len(frame_names),
+        "frames": frame_names,
+        "mapShot": map_shot_name or None,
+        "totalKB": round(total_bytes / 1024.0, 1),
+    }
+    (sub_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return meta, []
+
+
+def list_pending_submissions(submissions_dir: Path = SUBMISSIONS_DIR) -> list[dict[str, Any]]:
+    if not submissions_dir.exists():
+        return []
+    out: list[dict[str, Any]] = []
+    for meta_file in sorted(submissions_dir.glob("*/meta.json"), reverse=True):
+        try:
+            out.append(json.loads(meta_file.read_text(encoding="utf-8")))
+        except Exception:
+            continue
+    return out
+
+
 class DevServerHandler(http.server.SimpleHTTPRequestHandler):
     def _send_json(self, status: int, data: Any) -> None:
         raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -241,11 +416,14 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         clean_path = self.path.split("?", 1)[0]
-        if clean_path.startswith(("/.git", "/assets/raw", "/.venv")):
+        if clean_path.startswith(("/.git", "/assets/raw", "/.venv", "/submissions")):
             self.send_error(403, "Forbidden")
             return
         if clean_path == "/api/panoramas":
             self._send_json(200, {"panoramas": list_panoramas(ROOT)})
+            return
+        if clean_path == "/api/submissions":
+            self._send_json(200, {"submissions": list_pending_submissions(SUBMISSIONS_DIR)})
             return
         if clean_path == "/api/spots":
             if SPOTS_FILE.exists():
@@ -262,7 +440,7 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         clean_path = self.path.split("?", 1)[0]
-        if clean_path != "/api/spots":
+        if clean_path not in ("/api/spots", "/api/submissions"):
             self._send_json(404, {"ok": False, "errors": ["未知接口"]})
             return
 
@@ -274,12 +452,13 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(403, {"ok": False, "errors": ["拒绝非本机或非 JSON 来源的写入请求"]})
             return
 
+        max_len = 22 * 1024 * 1024 if clean_path == "/api/submissions" else 5 * 1024 * 1024
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             self._send_json(400, {"ok": False, "errors": ["无效 Content-Length"]})
             return
-        if length <= 0 or length > 5 * 1024 * 1024:
+        if length <= 0 or length > max_len:
             self._send_json(400, {"ok": False, "errors": ["请求体大小不合法"]})
             return
 
@@ -292,6 +471,24 @@ class DevServerHandler(http.server.SimpleHTTPRequestHandler):
             payload = json.loads(body.decode("utf-8"), parse_constant=_reject_non_finite)
         except Exception as exc:
             self._send_json(400, {"ok": False, "errors": [f"JSON 解析失败: {exc}"]})
+            return
+
+        if clean_path == "/api/submissions":
+            meta, errors = validate_and_save_submission(payload, SUBMISSIONS_DIR)
+            if errors or meta is None:
+                self._send_json(400, {"ok": False, "errors": errors})
+                return
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "id": meta["id"],
+                    "frameCount": meta["frameCount"],
+                    "totalKB": meta["totalKB"],
+                    "savedDir": f"submissions/pending/{meta['id']}",
+                    "blindReview": meta["blindReview"],
+                },
+            )
             return
 
         errors = validate_spots_payload(payload)

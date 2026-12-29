@@ -277,19 +277,22 @@
     </div>
   </div>
 
-  <!-- 投稿新点位 / 4K 画质重拍引导弹窗 -->
+  <!-- 真实在线投稿新点位 / 4K 画质重拍上传弹窗 -->
   <div class="overlay hidden" id="contributeOverlay">
-    <div class="contribute-card">
+    <div class="contribute-card submit-modal-card">
       <div class="pack-head">
         <div>
-          <div class="brand-pill">📸 玩家共创 · 新点位 &amp; 4K 画质重拍</div>
-          <h2 class="pack-title">投喂你的海特洛宝藏角落（或帮笔记本作者升级画质！）</h2>
+          <div class="submit-head-badges">
+            <div class="brand-pill">📸 玩家共创 · 在线投稿 &amp; 4K 重拍</div>
+            <span class="submit-channel-badge" id="submitChannelBadge">检测投稿通道中...</span>
+          </div>
+          <h2 class="pack-title">上传你的海特洛宝藏角落（或认领 4K 画质重拍）</h2>
         </div>
         <button class="btn btn-sm" id="btnCloseContribute" type="button">关闭</button>
       </div>
 
       <p class="contribute-intro">
-        首批题库是作者用笔记本电脑实拍的，非常欢迎高配显卡大佬来拍 2K/4K 极致光影全景，也欢迎各路老六投喂阴间整人角落——新题将走防剧透盲审，让作者本人也能被大家反向拷打！
+        拖入 <strong>8～12 秒 360° 环拍录屏</strong>（或 8～16 张环拍截图）+ <strong>1 张带黄箭头的大地图位置截图</strong>即可投稿！视频在你的浏览器本地完成抽帧与 UID 遮罩，绝不上传原视频或暴露隐私。
       </p>
 
       <div class="notice-banner challenge-banner hidden" id="contribTargetBanner">
@@ -297,45 +300,153 @@
         <button class="btn btn-sm" id="btnClearContribTarget" type="button">改为投新题</button>
       </div>
 
-      <div class="guide-steps">
-        <div class="guide-step">
+      <!-- 第 ① 步：全景素材 -->
+      <section class="submit-section">
+        <div class="submit-section-head">
           <span class="step-num">1</span>
           <div>
-            <strong>隐藏游戏 UI</strong>
-            <p>到点位后进入拍照模式或隐藏 HUD，尽量避开行人与车辆挡镜头。</p>
+            <strong>上传 360° 全景素材（录屏 / 多图二选一）</strong>
+            <p>进游戏拍照模式隐藏 HUD，原地水平顺时针匀速转完一整圈录 8～12 秒（<code>Alt+F9</code> / <code>Win+Alt+R</code> / OBS）。</p>
           </div>
+          <button class="btn btn-sm hidden" id="btnClearPano" type="button">清空重选</button>
         </div>
-        <div class="guide-step">
+
+        <label class="submit-dropzone" id="panoDropzone">
+          <input id="panoFileInput" type="file" accept="video/*,image/jpeg,image/png,image/webp" multiple hidden />
+          <div class="dropzone-icon">🎬</div>
+          <div class="dropzone-title">点击选择或直接拖入 360° 环拍视频（MP4 / WebM / MOV）</div>
+          <div class="dropzone-sub">也支持一次多选 8～16 张环拍原图 · 浏览器本地自动抽 14 帧压缩至 ~1.5 MB</div>
+        </label>
+
+        <label class="submit-check-row">
+          <input id="chkMaskUid" type="checkbox" checked />
+          <span>🛡️ 自动遮盖右下角游戏 UID 区域（可在下方缩略图实时核对）</span>
+        </label>
+
+        <div class="submit-progress hidden" id="panoProgressWrap">
+          <div class="submit-progress-bar" id="panoProgressBar"></div>
+        </div>
+        <div class="submit-status hidden" id="panoExtractStatus"></div>
+        <div class="submit-thumb-grid hidden" id="panoThumbGrid"></div>
+      </section>
+
+      <!-- 第 ② 步：大地图位置截图 + 示例图 -->
+      <section class="submit-section">
+        <div class="submit-section-head">
           <span class="step-num">2</span>
           <div>
-            <strong>原地录 8～12 秒 360° 环拍（或拍一圈原图）</strong>
-            <p>用 N 卡 <code>Alt+F9</code> / Win 自带 <code>Win+Alt+R</code> / OBS，原地水平匀速顺时针转完整整一圈（下沉广场或夹巷可抬头多补一圈）。</p>
+            <strong>上传游戏内大地图位置截图（自动识别坐标与正北）</strong>
+            <p>不用手算坐标！像左侧示例那样框选截取黄色玩家箭头与周边道路，支持点击、拖拽或直接按 <code>Ctrl+V</code> 粘贴。</p>
+          </div>
+          <button class="btn btn-sm hidden" id="btnClearMapShot" type="button">重选</button>
+        </div>
+
+        <div class="submit-map-grid">
+          <div class="submit-example-box">
+            <div class="submit-example-label">📌 正确截图示例（点击放大）</div>
+            <img
+              id="mapExampleThumb"
+              class="submit-example-img"
+              src="./assets/ui/map_shot_example.webp"
+              alt="大地图位置截图示例：露出黄色玩家箭头与周边路名"
+              loading="lazy"
+            />
+            <ul class="submit-example-tips">
+              <li>露出<strong>黄色玩家箭头</strong>（箭头朝向=正北对齐基准）</li>
+              <li>带上周围几条道路或 1～2 个<strong>路名</strong>方便精准匹配</li>
+              <li>框选这一块即可，避开右下角 UID 效果最佳</li>
+            </ul>
+          </div>
+
+          <div class="submit-map-upload-col">
+            <label class="submit-dropzone submit-map-dropzone" id="mapShotDropzone">
+              <input id="mapShotInput" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+              <div class="dropzone-icon">🗺️</div>
+              <div class="dropzone-title">点击 / 拖入大地图位置截图</div>
+              <div class="dropzone-sub">游戏里截完图打开本窗口直接按 <code>Ctrl+V</code> 也能秒贴！</div>
+            </label>
+
+            <div class="submit-map-preview hidden" id="mapShotPreviewWrap">
+              <img id="mapShotPreviewImg" alt="已上传的大地图位置截图预览" />
+              <div class="submit-map-preview-meta" id="mapShotInfo"></div>
+            </div>
           </div>
         </div>
-        <div class="guide-step">
+      </section>
+
+      <!-- 第 ③ 步：署名与题目信息 -->
+      <section class="submit-section">
+        <div class="submit-section-head">
           <span class="step-num">3</span>
           <div>
-            <strong>顺手截一张带黄箭头的大地图</strong>
-            <p>不用自己算坐标或量正北方向！截一张包含附近路名和黄色玩家箭头的地图截图，自动化脚本会精准识别位置与朝向。</p>
+            <strong>填写署名与推荐难度</strong>
+            <p>入选新题挂「📸 出题：@你的昵称」；重拍老题挂「✨ 4K 超清重拍」双署名徽章。</p>
           </div>
         </div>
-      </div>
 
-      <div class="privacy-box">
-        <strong>🛡️ 隐私与署名承诺</strong>
-        <ul>
-          <li>处理管线会自动裁除画面底部边栏与系统鼠标，<strong>绝不公开你的游戏 UID 或隐私路径</strong>；</li>
-          <li>入选新题在结算页挂 <strong>「📸 出题：@你的B站昵称」</strong>；高画质重拍老题保留原发现者，为你挂 <strong>「✨ 4K 超清重拍」双署名徽章</strong>！</li>
-          <li>网页端「拖入视频本地自动抽帧直传」功能正在路上，现阶段欢迎先复制下方投稿模板发 B 站私信 / GitHub Issue～</li>
-        </ul>
-      </div>
+        <div class="submit-form-grid">
+          <label class="submit-field">
+            <span>B站昵称 / 署名 *</span>
+            <input id="contribAuthorInput" type="text" maxlength="40" placeholder="例如：海特洛老司机" />
+          </label>
+          <label class="submit-field">
+            <span>B站主页链接（可选，仅限 https://）</span>
+            <input id="contribAuthorUrlInput" type="url" maxlength="240" placeholder="https://space.bilibili.com/..." />
+          </label>
+          <label class="submit-field">
+            <span>推荐难度</span>
+            <select id="contribDifficultySelect">
+              <option value="easy">简单（地标明显）</option>
+              <option value="normal" selected>中等（需要观察细节）</option>
+              <option value="hard">硬核（背街/中庭/视角刁钻）</option>
+              <option value="troll">整人（旮旯/纯抽象拷打）</option>
+            </select>
+          </label>
+          <label class="submit-field">
+            <span>素材画质档位</span>
+            <select id="contribQualitySelect">
+              <option value="standard">标准画质（1080P）</option>
+              <option value="hd">高清画质（2K）</option>
+              <option value="4k">超清画质（4K / 高配显卡）</option>
+            </select>
+          </label>
+        </div>
 
-      <div class="pack-footer">
-        <a class="btn btn-sm" href="https://github.com/xdb23333/nte-tuxun/issues" target="_blank" rel="noopener noreferrer">前往 GitHub 仓库 →</a>
+        <label class="submit-field">
+          <span>备注 / 给曳尔沐小助手的提示灵感（可选，勿直接报坐标）</span>
+          <input id="contribNoteInput" type="text" maxlength="240" placeholder="例如：抬头看看楼顶招牌 / 这地方平时根本没人路过哈哈" />
+        </label>
+
+        <label class="submit-check-row">
+          <input id="chkBlindReview" type="checkbox" checked />
+          <span>🙈 开启盲审防剧透（推荐：让作者自己先当玩家盲猜一把再入正式库）</span>
+        </label>
+      </section>
+
+      <div class="submit-alert submit-alert-error hidden" id="contribSubmitError"></div>
+      <div class="submit-alert submit-alert-success hidden" id="contribSubmitSuccess"></div>
+
+      <div class="pack-footer submit-footer">
+        <div class="submit-footer-links">
+          <button class="btn btn-sm" id="btnDownloadContribPack" type="button" title="导出脱敏后的离线投稿 JSON 包">📦 导出离线包</button>
+          <button class="btn btn-sm" id="btnCopyContribTpl" type="button">📋 复制文本模板</button>
+          <button class="btn btn-sm" id="btnResetContribForm" type="button">清空表单</button>
+        </div>
         <div class="pack-footer-actions">
-          <button class="btn btn-primary" id="btnCopyContribTpl" type="button">📋 一键复制投稿信息模板</button>
+          <button class="btn btn-primary" id="btnSubmitContribution" type="button">🚀 立即提交投稿</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- 示例图点击放大灯箱 -->
+  <div class="overlay hidden" id="mapExampleLightbox">
+    <div class="example-lightbox-card">
+      <div class="pack-head">
+        <strong>📌 游戏内大地图位置截图示例</strong>
+        <button class="btn btn-sm" id="btnCloseExampleLightbox" type="button">关闭</button>
+      </div>
+      <img src="./assets/ui/map_shot_example.webp" alt="放大查看大地图位置截图示例" />
     </div>
   </div>
 

@@ -8,8 +8,9 @@ node_modules/
 dist/
 .vite/
 
-# Local raw screenshots & temp outputs
+# Local raw screenshots, pending submissions & temp outputs
 assets/raw/
+submissions/
 *_preview.jpg
 *.tmp
 .DS_Store
