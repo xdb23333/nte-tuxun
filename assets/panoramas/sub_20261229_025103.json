@@ -1,0 +1,16 @@
+{
+  "image": "sub_20261229_025103.webp",
+  "mode": "ring_large_tm",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 389.5,
+  "sourceCount": 11,
+  "estimatedHFOVDeg": 86.2,
+  "estimatedVFOVDeg": 52.2,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 760,
+  "validBottomPx": 1269,
+  "maxPitchDeg": 21.7,
+  "minPitchDeg": -20.0,
+  "weakPairs": []
+}
