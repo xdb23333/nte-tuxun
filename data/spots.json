@@ -1724,6 +1724,34 @@
       "tags": [
         "玩家投稿"
       ]
+    },
+    {
+      "id": "spot_comm_123536_8e3218",
+      "city": "hethereau",
+      "title": "白篷与黑遮阳棚山顶草坪露营地",
+      "district": "海特洛南侧 · 环海高地",
+      "difficulty": "easy",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_123536_8e3218.webp",
+      "x": 0.3047,
+      "y": 0.5874,
+      "northOffsetDeg": 9.7,
+      "minPitchDeg": -19.5,
+      "maxPitchDeg": 19.5,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "脚下是长满蒲公英与野花的绿色草坪山坡，前方成排搭着白色尖顶天幕、黑色三角遮阳棚，旁边还燃着一堆小篝火。",
+        "位于海特洛南侧环海公路北缘的高地草坡一带，东北方向能远眺市区天际线。"
+      ],
+      "hint": "山顶草坪上的露营地，立着白色尖顶天幕、黑色三角遮阳棚与小篝火，远处树木掩映着城市高楼。",
+      "tags": [
+        "玩家投稿",
+        "露营地",
+        "草坪",
+        "山坡"
+      ]
     }
   ]
 }
