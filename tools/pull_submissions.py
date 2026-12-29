@@ -495,7 +495,9 @@ def auto_import_staged_submission(
             diff = "normal"
 
         assert loc is not None
-        north_deg = float(loc.get("northOffsetDeg", loc.get("arrowHeadingDeg", 0.0)) or 0.0)
+        north_deg = float(
+            loc.get("suggestedNorthOffsetDeg", loc.get("northOffsetDeg", loc.get("arrowHeadingDeg", 0.0))) or 0.0
+        )
         new_spot: dict[str, Any] = {
             "id": spot_id,
             "city": "hethereau",

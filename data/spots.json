@@ -1008,7 +1008,7 @@
       "minPitchDeg": -26.2,
       "maxPitchDeg": 25.9,
       "hint": "立交高架与铁道桥西侧的红色「Delta」加油站与「Cheese Gen」便利店，站前铺着醒目的橙白路面和红白防撞护栏，东侧路边还有一块指向「↑ 未闻潮浦」的蓝色公路指路牌（位于 Z42 环海公路西段立交旁）",
-      "difficulty": "easy",
+      "difficulty": "hard",
       "tags": [
         "加油站",
         "Delta",
@@ -1831,26 +1831,29 @@
     {
       "id": "spot_comm_125536_e6a60f",
       "city": "hethereau",
-      "title": "海特洛街景 · 小逗比2333345投稿",
-      "district": "",
+      "title": "藤蔓缠绕的庄园破损石拱门",
+      "district": "海特洛南侧 · 环海高地",
       "difficulty": "easy",
       "mediaType": "pano360",
       "image": "assets/panoramas/spot_comm_125536_e6a60f.webp",
-      "x": 0.3344,
-      "y": 0.5149,
-      "northOffsetDeg": 252.6,
+      "x": 0.2951,
+      "y": 0.5229,
+      "northOffsetDeg": 5.2,
       "minPitchDeg": -10.1,
       "maxPitchDeg": 38.0,
       "discoveredBy": "小逗比2333345",
       "capturedBy": "小逗比2333345",
       "qualityTier": "standard",
       "hints": [
-        "转一圈观察四周的建筑风格、商店招牌、高架轨道或植被细节～",
-        "结合顶部校准罗盘的正北朝向，在大地图里找对应的道路走向与传送锚点吧！"
+        "正前方是一座被粗大藤蔓缠绕的欧式破损石拱门，两侧延伸出黑铁栅栏与石砌矮墙，左侧还能看见被绿藤爬满的塔楼。",
+        "位于海特洛南侧环海公路内侧的山坡庄园入口一带，紧邻盘山小路拐角。"
       ],
-      "hint": "玩家社区投稿点位，点击右上角结算反馈可随时提交修正建议。",
+      "hint": "被藤蔓缠绕的欧式破损石拱门与黑铁栅栏入口，背景是绿树环绕的庄园遗迹。",
       "tags": [
-        "玩家投稿"
+        "玩家投稿",
+        "庄园",
+        "石拱门",
+        "遗迹"
       ]
     },
     {
