@@ -2206,6 +2206,31 @@
         "栈道",
         "商圈"
       ]
+    },
+    {
+      "id": "vid_20261230132531",
+      "city": "hethereau",
+      "title": "带游乐区的小鸡汉堡连锁店室内",
+      "district": "海特洛主城区 · 北部",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261230132531.webp",
+      "x": 0.4838,
+      "y": 0.2468,
+      "northOffsetDeg": 358.5,
+      "minPitchDeg": -27.2,
+      "maxPitchDeg": 27.4,
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "海特洛另一家连锁明黄色小鸡汉堡快餐店室内，配有点餐吧台、小鸡壁画与角落小型游乐区。",
+      "tags": [
+        "室内",
+        "快餐店",
+        "汉堡",
+        "整人"
+      ]
     }
   ]
 }
