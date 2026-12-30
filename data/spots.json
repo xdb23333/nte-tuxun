@@ -2631,6 +2631,31 @@
         "便利店",
         "灯箱"
       ]
+    },
+    {
+      "id": "vid_20261230215656",
+      "city": "hethereau",
+      "title": "白瓷砖盲道与出口黄牌地下通道",
+      "district": "海特洛主城区 · 北部地下通道",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261230215656.webp",
+      "x": 0.4003,
+      "y": 0.2551,
+      "northOffsetDeg": 356.9,
+      "minPitchDeg": -34.2,
+      "maxPitchDeg": 34.2,
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "铺着白瓷砖和黄色盲道的地下人行通道拐角，墙上有禁烟牌、绿色安全出口和黄色出口指引牌。",
+      "tags": [
+        "整人",
+        "地下通道",
+        "瓷砖墙",
+        "盲道"
+      ]
     }
   ]
 }
