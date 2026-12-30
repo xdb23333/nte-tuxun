@@ -1806,14 +1806,14 @@
     {
       "id": "spot_comm_125158_c5589f",
       "city": "hethereau",
-      "title": "海特洛街景 · 小逗比2333345投稿",
-      "district": "海特洛主城区 · 西南片区",
+      "title": "爬山虎石挡墙下的野花草坡弯道",
+      "district": "海特洛西岸 · 庄园南侧山路",
       "difficulty": "troll",
       "mediaType": "pano360",
       "image": "assets/panoramas/spot_comm_125158_c5589f.webp",
-      "x": 0.3345,
-      "y": 0.5147,
-      "northOffsetDeg": 252.2,
+      "x": 0.2826,
+      "y": 0.533,
+      "northOffsetDeg": 18.3,
       "minPitchDeg": -19.1,
       "maxPitchDeg": 29.8,
       "discoveredBy": "小逗比2333345",
@@ -1823,7 +1823,7 @@
         "我在整你还想要提示？",
         "我在整你还想要提示？"
       ],
-      "hint": "玩家投稿整人点位，祝你好运～",
+      "hint": "被爬山虎石挡墙与混凝土护坡围出的野花草坡，一侧隐约可见高架桥。",
       "tags": [
         "玩家投稿"
       ]
@@ -1859,24 +1859,24 @@
     {
       "id": "spot_comm_125658_b1fda5",
       "city": "hethereau",
-      "title": "海特洛街景 · 小逗比2333345投稿",
-      "district": "海特洛主城区 · 西南片区",
+      "title": "棕色双开木门石砌庄园庭院",
+      "district": "海特洛西岸 · 庄园庭院",
       "difficulty": "easy",
       "mediaType": "pano360",
       "image": "assets/panoramas/spot_comm_125658_b1fda5.webp",
-      "x": 0.3342,
-      "y": 0.5147,
-      "northOffsetDeg": 251.3,
+      "x": 0.2864,
+      "y": 0.5091,
+      "northOffsetDeg": 21.9,
       "minPitchDeg": -11.1,
       "maxPitchDeg": 29.2,
       "discoveredBy": "小逗比2333345",
       "capturedBy": "小逗比2333345",
       "qualityTier": "standard",
       "hints": [
-        "转一圈观察四周的建筑风格、商店招牌、高架轨道或植被细节～",
-        "结合顶部校准罗盘的正北朝向，在大地图里找对应的道路走向与传送锚点吧！"
+        "你站在一座古朴的灰色石砌庄园庭院中，主楼有着醒目的棕色双开大门与石柱门廊，庭院里满是爬山虎、绿树、弧形拱廊和绿顶小亭子。",
+        "位于海特洛西岸偏南山坡上的大型欧式庄园建筑群内。"
       ],
-      "hint": "玩家社区投稿点位，点击右上角结算反馈可随时提交修正建议。",
+      "hint": "棕色双开木门与石柱门廊的石砌庄园庭院，周围有绿顶凉亭与欧式拱廊。",
       "tags": [
         "玩家投稿"
       ]
