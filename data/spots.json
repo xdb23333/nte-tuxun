@@ -2431,6 +2431,31 @@
         "隔音墙",
         "雪山"
       ]
+    },
+    {
+      "id": "vid_20261230203210",
+      "city": "hethereau",
+      "title": "排风机与冷白灯带地下隧道",
+      "district": "海特洛主城区 · 地下通道",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261230203210.webp",
+      "x": 0.5462,
+      "y": 0.4175,
+      "northOffsetDeg": 4.3,
+      "minPitchDeg": -26.0,
+      "maxPitchDeg": 26.0,
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "昏暗的混凝土瓷砖墙地下隧道，头顶有排风机与冷白灯带。",
+      "tags": [
+        "整人",
+        "地下隧道",
+        "高架隧道",
+        "瓷砖墙"
+      ]
     }
   ]
 }
