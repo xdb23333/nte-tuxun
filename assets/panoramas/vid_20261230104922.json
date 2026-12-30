@@ -1,0 +1,21 @@
+{
+  "image": "vid_20261230104922.webp",
+  "mode": "ring_manual_zero_roll",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 376.4,
+  "sourceCount": 9,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedHFOVDeg": 86.0,
+  "estimatedVFOVDeg": 49.6,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 742,
+  "validBottomPx": 1306,
+  "maxPitchDeg": 24.8,
+  "minPitchDeg": -24.8
+}
