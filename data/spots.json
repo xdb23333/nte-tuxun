@@ -2606,6 +2606,31 @@
         "遮阳伞",
         "夕阳"
       ]
+    },
+    {
+      "id": "vid_20261230215422",
+      "city": "hethereau",
+      "title": "蓝招牌便利店地下通道转角",
+      "district": "海特洛主城区 · 西南地下通道",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261230215422.webp",
+      "x": 0.3294,
+      "y": 0.4845,
+      "northOffsetDeg": 19.4,
+      "minPitchDeg": -23.1,
+      "maxPitchDeg": 27.3,
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "带蓝白连锁便利店与发光灯箱广告牌的地下人行通道转角。",
+      "tags": [
+        "整人",
+        "地下通道",
+        "便利店",
+        "灯箱"
+      ]
     }
   ]
 }

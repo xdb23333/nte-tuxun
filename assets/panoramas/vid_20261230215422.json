@@ -1,0 +1,21 @@
+{
+  "image": "vid_20261230215422.webp",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 352.1,
+  "sourceCount": 10,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedHFOVDeg": 99.1,
+  "estimatedVFOVDeg": 66.7,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 713,
+  "validBottomPx": 1287,
+  "maxPitchDeg": 27.3,
+  "minPitchDeg": -23.1,
+  "wrapSeamMeanDiff": 6.5
+}
