@@ -1,0 +1,22 @@
+{
+  "image": "vid_20261230203915.webp",
+  "mode": "manual_zero_roll",
+  "width": 4096,
+  "height": 2048,
+  "fileSizeKB": 425.7,
+  "sourceCount": 14,
+  "cropBox": [
+    4,
+    4,
+    1898,
+    1066
+  ],
+  "estimatedHFOVDeg": 92.3,
+  "estimatedVFOVDeg": 55.5,
+  "horizontalCoverage": 100.0,
+  "validTopPx": 708,
+  "validBottomPx": 1339,
+  "maxPitchDeg": 27.7,
+  "minPitchDeg": -27.7,
+  "weakPairs": []
+}
