@@ -2581,6 +2581,31 @@
         "石碑",
         "大桥"
       ]
+    },
+    {
+      "id": "vid_20261230214634",
+      "city": "hethereau",
+      "title": "遮阳伞下的夕阳露台咖啡座",
+      "district": "海特洛主城区 · 中部街区",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261230214634.webp",
+      "x": 0.5541,
+      "y": 0.3697,
+      "northOffsetDeg": 353.9,
+      "minPitchDeg": -23.1,
+      "maxPitchDeg": 23.6,
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "躲在高架露台深棕色大遮阳伞底下的夕阳户外餐桌区，周边可见绿植墙大楼。",
+      "tags": [
+        "整人",
+        "露台",
+        "遮阳伞",
+        "夕阳"
+      ]
     }
   ]
 }
