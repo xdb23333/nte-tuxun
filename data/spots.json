@@ -2506,6 +2506,31 @@
         "涂鸦",
         "高架桥"
       ]
+    },
+    {
+      "id": "vid_20261230210707",
+      "city": "hethereau",
+      "title": "高架斜挡墙与灰砖墙缝里的灌木丛",
+      "district": "海特洛主城区 · 北部高架下",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261230210707.webp",
+      "x": 0.4681,
+      "y": 0.3588,
+      "northOffsetDeg": 7.1,
+      "minPitchDeg": -25.3,
+      "maxPitchDeg": 25.3,
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "藏在灰色混凝土斜挡墙与灰砖楼墙角夹缝里的茂密灌木丛。",
+      "tags": [
+        "整人",
+        "灌木丛",
+        "墙缝",
+        "高架下"
+      ]
     }
   ]
 }
