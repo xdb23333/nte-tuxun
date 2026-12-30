@@ -2337,7 +2337,7 @@
       "city": "hethereau",
       "title": "远眺雪山与城市天际线的高架桥面",
       "district": "海特洛主城区 · 北部",
-      "difficulty": "easy",
+      "difficulty": "hard",
       "mediaType": "pano360",
       "image": "assets/panoramas/vid_20261230202227.webp",
       "x": 0.376,
@@ -2354,6 +2354,31 @@
         "高架桥",
         "公路",
         "雪山",
+        "天际线"
+      ]
+    },
+    {
+      "id": "vid_20261230202441",
+      "city": "hethereau",
+      "title": "红白水马与防撞桶高架分岔口",
+      "district": "海特洛主城区 · 西部高架",
+      "difficulty": "hard",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261230202441.webp",
+      "x": 0.2803,
+      "y": 0.3959,
+      "northOffsetDeg": 326.8,
+      "minPitchDeg": -23.2,
+      "maxPitchDeg": 21.6,
+      "hints": [
+        "你站在高架主干道的分岔口旁，一侧排着红白相间的水马和黄红条纹防撞桶，远处高架尽头能看见市中心的电视塔与高楼群，另一头是绿色公路龙门架和一栋橙色条纹弧形商业楼。",
+        "位于海特洛主城区偏西、主干高架向右上方弯折的分岔路段一带。"
+      ],
+      "hint": "摆有红白水马和黄红防撞桶的高架分岔口，远望电视塔与绿色龙门架。",
+      "tags": [
+        "高架桥",
+        "分岔口",
+        "水马",
         "天际线"
       ]
     }
