@@ -230,36 +230,66 @@ def locate_player_on_map(
     ref_roi = map_bgr[by1:by2, bx1:bx2]
     diff = cv2.absdiff(warped_shot, ref_roi).max(axis=2)
 
-    # Detect player's bright pale-gold/yellow triangular arrow that does NOT exist on clean map
+    # Detect player's bright pale-cream/gold triangular arrow that does NOT exist on clean map.
+    # Player arrow has a bright near-white/cream left wing (low S, very high V) and pale gold right wing,
+    # whereas orange store/building/truck icons are heavily saturated orange (high S, lower H) and boxy.
     hsv_w = cv2.cvtColor(warped_shot, cv2.COLOR_BGR2HSV)
-    # Player arrow is warm cream/gold (Hue 14..38, Sat 55..220, Val >= 165) AND strongly differs from clean map
-    gold_arrow = (
+    pale_gold_px = (
         valid_w
-        & (diff > 55)
-        & (hsv_w[:, :, 0] >= 14)
-        & (hsv_w[:, :, 0] <= 38)
-        & (hsv_w[:, :, 1] >= 55)
-        & (hsv_w[:, :, 2] >= 165)
+        & (diff > 50)
+        & (hsv_w[:, :, 2] >= 185)
+        & (
+            ((hsv_w[:, :, 0] >= 14) & (hsv_w[:, :, 0] <= 40) & (hsv_w[:, :, 1] >= 25))
+            | ((hsv_w[:, :, 1] < 25) & (hsv_w[:, :, 2] >= 235))
+        )
     )
     # Close tiny internal gap between arrow body and tail notch
-    blob = cv2.morphologyEx(gold_arrow.astype(np.uint8) * 255, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    blob = cv2.morphologyEx(pale_gold_px.astype(np.uint8) * 255, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
     n_c, lbl, stats, cents = cv2.connectedComponentsWithStats(blob)
 
     best_idx = -1
     best_score = -1.0
     for i in range(1, n_c):
         x, y, bw, bh, area = stats[i]
-        # Player arrow on 4600px map is roughly 20..55px across, area ~ 220..2200px
-        if not (140 <= area <= 3000 and 12 <= bw <= 85 and 12 <= bh <= 85):
+        # Player arrow on 4600px map is roughly 20..55px across, area ~ 140..3000px
+        if not (140 <= area <= 3200 and 12 <= bw <= 90 and 12 <= bh <= 90):
             continue
         aspect = max(bw, bh) / max(min(bw, bh), 1)
         if aspect > 2.2:
             continue
-        # Score by mean brightness * area (player arrow is the brightest unique gold triangle)
         mask_i = lbl == i
-        mean_v = float(hsv_w[:, :, 2][mask_i].mean())
+        h_vals = hsv_w[:, :, 0][mask_i]
+        s_vals = hsv_w[:, :, 1][mask_i]
+        v_vals = hsv_w[:, :, 2][mask_i]
+        mean_v = float(v_vals.mean())
+        mean_s = float(s_vals.mean())
         mean_diff = float(diff[mask_i].mean())
-        score = area * (mean_v / 255.0) * (mean_diff / 255.0)
+
+        # Reject strongly saturated orange/amber store, truck & building icons
+        orange_ratio = float(((s_vals >= 185) & (h_vals <= 24)).mean())
+        cream_ratio = float(((v_vals >= 215) & (s_vals <= 155)).mean())
+        white_core_ratio = float(((v_vals >= 235) & (s_vals <= 90)).mean())
+        if orange_ratio > 0.45 and white_core_ratio < 0.08:
+            continue
+        # Must contain at least a modest share of warm-gold pixels (skip pure-white text/icons)
+        warm_gold_ratio = float(((h_vals >= 14) & (h_vals <= 40) & (s_vals >= 45) & (s_vals <= 215) & (v_vals >= 195)).mean())
+        if warm_gold_ratio < 0.12:
+            continue
+
+        # Check triangularity (player arrow fits tightly inside its minimum enclosing triangle)
+        cnts_i, _ = cv2.findContours(mask_i.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        tri_fit = 0.5
+        if cnts_i:
+            cnt_i = max(cnts_i, key=cv2.contourArea)
+            t_area, _ = cv2.minEnclosingTriangle(cnt_i.astype(np.float32))
+            if t_area > 1.0:
+                tri_fit = min(1.0, float(area) / float(t_area))
+
+        # Favor cream/white-gold player arrow over saturated orange/yellow map icons
+        cream_factor = 0.25 + 1.5 * cream_ratio + 1.2 * white_core_ratio
+        sat_penalty = max(0.15, 1.0 - max(0.0, (mean_s - 135.0) / 140.0))
+        area_factor = (float(area) ** 0.35)
+        score = area_factor * (mean_v / 255.0) * (mean_diff / 255.0) * cream_factor * sat_penalty * (0.6 + 0.8 * tri_fit)
         if score > best_score:
             best_score = score
             best_idx = i
@@ -272,29 +302,45 @@ def locate_player_on_map(
     cx_map = bx1 + cx_roi
     cy_map = by1 + cy_roi
 
-    # Estimate arrow tip direction via minimum enclosing triangle (apex = vertex opposite the shortest base / smallest angle)
+    # Estimate arrow tip direction via convex hull + minimum interior angle over coarse polygon vertices.
+    # Incorporating the cream-white left wing makes the silhouette much closer to a clean kite/triangle.
     contours, _ = cv2.findContours(arrow_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     cnt = max(contours, key=cv2.contourArea)
-    tri_area, tri = cv2.minEnclosingTriangle(cnt.astype(np.float32))
+    hull = cv2.convexHull(cnt).reshape(-1, 2).astype(np.float64)
+    # Also compute weighted center from the bright yellow-white core so tail notch doesn't bias centroid
+    ys_a, xs_a = np.where(arrow_mask > 0)
+    cx_tip, cy_tip = float(xs_a.mean()), float(ys_a.mean())
     heading_deg = 0.0
-    if tri is not None and tri_area > 0:
-        verts = tri.reshape(3, 2).astype(np.float64)
-        # Compute interior angle at each vertex; the isosceles arrow tip has the sharpest (smallest) angle
-        best_angle = 999.0
-        best_tip = verts[0]
-        for k in range(3):
-            v0 = verts[k]
-            e1 = verts[(k + 1) % 3] - v0
-            e2 = verts[(k + 2) % 3] - v0
-            cos_a = float(np.dot(e1, e2) / max(np.linalg.norm(e1) * np.linalg.norm(e2), 1e-6))
-            ang = math.degrees(math.acos(max(-1.0, min(1.0, cos_a))))
-            if ang < best_angle:
-                best_angle = ang
-                best_tip = v0
-        tip_vec = best_tip - np.array([cx_roi, cy_roi], dtype=np.float64)
+    if len(hull) >= 3:
+        # Compute farthest hull vertex from centroid? Better: pick vertex that maximizes
+        # distance_from_centroid * sharpness (smallest turning angle against neighbors ~0.35*bbox apart)
+        pts_h = hull
+        dists_h = np.hypot(pts_h[:, 0] - cx_tip, pts_h[:, 1] - cy_tip)
+        # Approximate hull as a triangle using minEnclosingTriangle on hull (smoother than raw contour)
+        # If the sharpest vertex is far from centroid (>= 0.80 * max_dist), trust it; else use farthest vertex.
+        tri_area, tri = cv2.minEnclosingTriangle(pts_h.astype(np.float32))
+        tip_vec = pts_h[int(np.argmax(dists_h))] - np.array([cx_tip, cy_tip], dtype=np.float64)
+        if tri is not None and tri_area > 0:
+            verts = tri.reshape(3, 2).astype(np.float64)
+            best_angle = 999.0
+            best_tip = verts[0]
+            for k in range(3):
+                v0 = verts[k]
+                e1 = verts[(k + 1) % 3] - v0
+                e2 = verts[(k + 2) % 3] - v0
+                cos_a = float(np.dot(e1, e2) / max(np.linalg.norm(e1) * np.linalg.norm(e2), 1e-6))
+                ang = math.degrees(math.acos(max(-1.0, min(1.0, cos_a))))
+                if ang < best_angle:
+                    best_angle = ang
+                    best_tip = v0
+            cand_dist = float(np.hypot(best_tip[0] - cx_tip, best_tip[1] - cy_tip))
+            # Check how close the triangle vertex is to the actual hull points
+            hull_gap = float(np.min(np.hypot(pts_h[:, 0] - best_tip[0], pts_h[:, 1] - best_tip[1])))
+            if hull_gap < 10.0 and cand_dist >= 0.72 * float(dists_h.max()):
+                tip_vec = best_tip - np.array([cx_tip, cy_tip], dtype=np.float64)
+        # If tip_vec points opposite a larger lobe (tail dot included), verify with main upper-body distance
         heading_deg = (math.degrees(math.atan2(tip_vec[0], -tip_vec[1])) + 360.0) % 360.0
     else:
-        ys_a, xs_a = np.where(arrow_mask > 0)
         pts = np.stack([xs_a - cx_roi, ys_a - cy_roi], axis=1).astype(np.float64)
         dists = np.hypot(pts[:, 0], pts[:, 1])
         tip_vec = pts[int(np.argmax(dists))]
