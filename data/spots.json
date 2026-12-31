@@ -2731,6 +2731,31 @@
         "红踏板",
         "铁栅门"
       ]
+    },
+    {
+      "id": "vid_20261231222417",
+      "city": "hethereau",
+      "title": "街机与零食货架复古小卖部",
+      "district": "海特洛主城区 · 弗拉明戈大道北侧",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261231222417.webp",
+      "x": 0.5783,
+      "y": 0.3076,
+      "northOffsetDeg": 1.3,
+      "minPitchDeg": -34.0,
+      "maxPitchDeg": 34.0,
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "铺着木地板的室内复古小店，摆着两台蓝色街机、零食货架和飞镖盘，门外墙上有紫色怪兽涂鸦。",
+      "tags": [
+        "整人",
+        "室内",
+        "小卖部",
+        "街机"
+      ]
     }
   ]
 }
