@@ -2681,6 +2681,31 @@
         "樱花",
         "雪山"
       ]
+    },
+    {
+      "id": "vid_20261231150753",
+      "city": "hethereau",
+      "title": "弧形金属墙与地脚灯弯曲通道",
+      "district": "海特洛主城区 · 海角广场东侧",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/vid_20261231150753.webp",
+      "x": 0.5863,
+      "y": 0.4199,
+      "northOffsetDeg": 7.8,
+      "minPitchDeg": -27.0,
+      "maxPitchDeg": 27.0,
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "弧形金属壁板与地脚灯夹出的幽闭弯曲通道，两侧均向深处转折。",
+      "tags": [
+        "整人",
+        "通道",
+        "弧形墙",
+        "地脚灯"
+      ]
     }
   ]
 }
