@@ -2856,6 +2856,34 @@
         "桥墩",
         "棕榈树"
       ]
+    },
+    {
+      "id": "spot_comm_013851_56a7d5",
+      "city": "hethereau",
+      "title": "白樱花河岸与远眺热气球跨河大桥",
+      "district": "海特洛东岸 · 愿木坡北侧河滨",
+      "difficulty": "normal",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_013851_56a7d5.webp",
+      "x": 0.621,
+      "y": 0.3085,
+      "northOffsetDeg": 22.0,
+      "minPitchDeg": -22.7,
+      "maxPitchDeg": 22.9,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "你站在开满白色樱花与黄白野花的河滨绿地草坡旁，身侧石砌矮墙下铺着落满花瓣的步道，隔着深蓝河面能看见对岸一排樱花树、玻璃幕墙高楼和跨河大桥，河道尽头还能远眺彩绘热气球。",
+        "位于海特洛主城区最东侧临河岸边、大型弯道主干桥梁南侧不远处的河滨一带。"
+      ],
+      "hint": "白樱花与黄白野花环绕的河滨草坡，隔水可见对岸樱花高楼、跨河大桥与远处热气球。",
+      "tags": [
+        "玩家投稿",
+        "河滨",
+        "樱花",
+        "跨河大桥"
+      ]
     }
   ]
 }
