@@ -2912,6 +2912,62 @@
         "高仰角",
         "夹缝"
       ]
+    },
+    {
+      "id": "spot_comm_083837_e4799b",
+      "city": "hethereau",
+      "title": "百叶玻璃门与垃圾箱后巷死角",
+      "district": "海特洛主城区 · 愿木坡西侧",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_083837_e4799b.webp",
+      "x": 0.5997,
+      "y": 0.3858,
+      "northOffsetDeg": 4.7,
+      "minPitchDeg": -29.5,
+      "maxPitchDeg": 31.1,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "由白砖墙、卷帘门与反光百叶玻璃门围出的后巷死角，旁有台阶与两个垃圾箱。",
+      "tags": [
+        "玩家投稿",
+        "整人",
+        "后巷",
+        "垃圾箱"
+      ]
+    },
+    {
+      "id": "spot_comm_084206_69af41",
+      "city": "hethereau",
+      "title": "黑金属板窄巷与樱花楼梯夹缝",
+      "district": "海特洛北部 · 水菱湖路南侧",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_084206_69af41.webp",
+      "x": 0.4264,
+      "y": 0.2221,
+      "northOffsetDeg": 0.3,
+      "minPitchDeg": -32.7,
+      "maxPitchDeg": 32.8,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "黑灰金属壁板与白瓷砖窄巷夹缝，可见卷帘门、小花草丛、樱花树与一处隐蔽楼梯。",
+      "tags": [
+        "玩家投稿",
+        "整人",
+        "窄巷",
+        "夹缝"
+      ]
     }
   ]
 }
