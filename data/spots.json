@@ -2884,6 +2884,34 @@
         "樱花",
         "跨河大桥"
       ]
+    },
+    {
+      "id": "spot_comm_015745_9fff11",
+      "city": "hethereau",
+      "title": "水泥高墙与玻璃幕墙仰角夹缝",
+      "district": "海特洛主城区 · 北部立交东南侧",
+      "difficulty": "troll",
+      "mediaType": "pano360",
+      "image": "assets/panoramas/spot_comm_015745_9fff11.webp",
+      "x": 0.3957,
+      "y": 0.3057,
+      "northOffsetDeg": 356.6,
+      "minPitchDeg": 0.0,
+      "maxPitchDeg": 52.0,
+      "discoveredBy": "小逗比2333345",
+      "capturedBy": "小逗比2333345",
+      "qualityTier": "standard",
+      "hints": [
+        "我在整你还想要提示？",
+        "我在整你还想要提示？"
+      ],
+      "hint": "高仰角仰拍的水泥高墙与反光玻璃幕墙夹缝，顶部边缘仅露出一截蓝色小招牌。",
+      "tags": [
+        "玩家投稿",
+        "整人",
+        "高仰角",
+        "夹缝"
+      ]
     }
   ]
 }
