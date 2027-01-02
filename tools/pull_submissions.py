@@ -99,15 +99,21 @@ def resolve_api_base(cli_api: str = "", config_path: Path = CONFIG_PATH) -> str:
     return ""
 
 
-def _http_json(method: str, url: str, token: str, timeout: int = 30) -> dict[str, Any]:
+def _http_json(method: str, url: str, token: str, timeout: int = 30, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "User-Agent": "nte-tuxun-pull-cli/1.0",
+    }
+    data_bytes = None
+    if body is not None:
+        data_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
     req = urllib.request.Request(
         url,
+        data=data_bytes,
         method=method,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/json",
-            "User-Agent": "nte-tuxun-pull-cli/1.0",
-        },
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -686,6 +692,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--blind", action="store_true", help="防剧透盲审模式：隐藏标题、坐标、朝向、备注与调试标注图")
     p.add_argument("--feedback", action="store_true", help="查看按吐槽数量降序排列的单题反馈排行榜")
     p.add_argument("--clear-feedback", default="", help="修复某道题后清空该 spot_id 的历史吐槽记录")
+    p.add_argument("--reset-beta", action="store_true", help="公测前清空云端 D1 内测数据（必须同时传 --confirm）")
+    p.add_argument("--reset-scope", default="all", choices=("all", "daily", "feedback", "submissions"), help="配合 --reset-beta 指定清理范围（默认 all）")
+    p.add_argument("--confirm", action="store_true", help="危险操作二次确认开关（配合 --reset-beta 使用）")
     return p
 
 
@@ -702,8 +711,32 @@ def _load_spots_index(spots_file: Path = SPOTS_FILE) -> dict[str, dict[str, Any]
 def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
 
-    if not any((args.list, args.pull, args.import_offline, args.process, args.feedback, args.clear_feedback)):
+    if not any((args.list, args.pull, args.import_offline, args.process, args.feedback, args.clear_feedback, args.reset_beta)):
         build_arg_parser().print_help()
+        return 0
+
+    if args.reset_beta:
+        if not args.confirm:
+            print("⚠️ 安全拦截：--reset-beta 会清空云端内测记录，请确认无误后额外追加 --confirm 参数执行。", file=sys.stderr)
+            return 2
+        api_base = resolve_api_base(args.api)
+        token = (args.token or os.environ.get("NTE_ADMIN_TOKEN", "")).strip()
+        if not api_base or not token:
+            print("❌ 缺少云端接口地址或管理员令牌 NTE_ADMIN_TOKEN", file=sys.stderr)
+            return 2
+        scope_map = {
+            "all": ["daily_scores", "spot_feedback", "submissions", "rate_limits"],
+            "daily": ["daily_scores"],
+            "feedback": ["spot_feedback"],
+            "submissions": ["submissions", "rate_limits"],
+        }
+        res = _http_json(
+            "POST",
+            f"{api_base}/v1/admin/reset-beta",
+            token,
+            body={"confirm": "RESET_ALL_BETA_DATA", "scopes": scope_map[args.reset_scope]},
+        )
+        print(f"🧹 已清空云端内测数据：{', '.join(res.get('cleared', []))}")
         return 0
 
     if args.feedback:

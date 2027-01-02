@@ -117,6 +117,25 @@
         玩家自制的《异环》海特洛市 360° 真全景图寻小游戏！自由拖拽环顾街景、靠招牌 / 天际线 / 校准罗盘在大地图精准插旗，5 轮角逐「海特洛活地图」～
       </p>
 
+      <div class="howto-strip">
+        <div class="howto-steps">
+          <span class="howto-chip"><strong>①</strong> 360° 环顾看招牌</span>
+          <span class="howto-arrow">→</span>
+          <span class="howto-chip"><strong>②</strong> 对齐正北罗盘插旗</span>
+          <span class="howto-arrow">→</span>
+          <span class="howto-chip"><strong>③</strong> 越近分越高（≤53m 满分）</span>
+        </div>
+        <button class="btn btn-sm howto-btn" id="btnOpenGuide" type="button">📖 图文玩法</button>
+      </div>
+
+      <div class="notice-banner resume-banner hidden" id="resumeBanner">
+        <div id="resumeBannerText">💾 检测到上次未完成的对局</div>
+        <div class="resume-banner-actions">
+          <button class="btn btn-primary btn-sm" id="btnResumeSession" type="button">▶ 继续对局</button>
+          <button class="btn btn-sm" id="btnDiscardSession" type="button">放弃</button>
+        </div>
+      </div>
+
       <div class="stat-grid">
         <div class="stat-tile">
           <div class="k">可用 360° 点位</div>
@@ -201,7 +220,9 @@
       <div class="start-footer">
         <span>美术与地图素材归属 Perfect World / Hotta Studio · GPL-3.0 粉丝非商用开源</span>
         <div class="start-footer-links">
+          <button class="btn-link" id="btnOpenGuideFooter" type="button">📖 玩法指南</button>
           <button class="btn-link" id="btnOpenCredits" type="button">🏆 摄影师鸣谢榜</button>
+          <a class="btn-link hidden" id="linkAuthorBilibili" href="#" target="_blank" rel="noopener noreferrer">📺 作者 B站主页</a>
           <button class="btn-link hidden" id="btnResetProgress" type="button">重置探索记录</button>
           <a href="./editor.html" id="linkLocalEditor">本地录题工作台 →</a>
         </div>
@@ -331,7 +352,10 @@
 
       <div class="contrib-credits-bar" id="contribCreditsBar">
         <span id="contribCreditsSummary">🏆 录用后每道题结算页都会署名，还会自动登上「海特洛摄影师鸣谢榜」并挂出你的 B站 主页！</span>
-        <button class="btn btn-sm" id="btnOpenCreditsFromSubmit" type="button">查看鸣谢榜 →</button>
+        <div class="contrib-credits-actions">
+          <a class="btn btn-sm btn-tutorial hidden" id="linkTutorialVideo" href="#" target="_blank" rel="noopener noreferrer">📺 投稿教学视频</a>
+          <button class="btn btn-sm" id="btnOpenCreditsFromSubmit" type="button">查看鸣谢榜 →</button>
+        </div>
       </div>
 
       <div class="notice-banner challenge-banner hidden" id="contribTargetBanner">
@@ -534,6 +558,92 @@
       <div class="pack-footer">
         <span class="pin-status" id="feedbackChannelHint">匿名提交，绝不收集任何账号信息</span>
         <button class="btn btn-primary" id="btnSubmitFeedback" type="button">🚀 发送吐槽反馈</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 图文玩法指南弹窗（内置矢量示意图，零额外大图加载） -->
+  <div class="overlay hidden" id="guideOverlay">
+    <div class="guide-modal">
+      <div class="pack-head">
+        <div>
+          <div class="brand-pill">📖 30 秒速通 · 海特洛街溜子指南</div>
+          <h2 class="pack-title">怎么玩《异环街溜子之战》？</h2>
+        </div>
+        <button class="btn btn-sm" id="btnCloseGuide" type="button">关闭</button>
+      </div>
+
+      <div class="guide-grid">
+        <div class="guide-card">
+          <div class="guide-illus" aria-hidden="true">
+            <svg viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="6" y="8" width="208" height="80" rx="12" fill="#0b1324" stroke="#38bdf8" stroke-opacity="0.35"/>
+              <ellipse cx="110" cy="48" rx="72" ry="22" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4"/>
+              <path d="M54 57 L40 50 L54 43" stroke="#7dd3fc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M166 43 L180 50 L166 57" stroke="#f472b6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="110" cy="48" r="14" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-width="2"/>
+              <text x="110" y="53" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">360°</text>
+            </svg>
+          </div>
+          <div class="guide-card-title">① 自由环顾 + 放大看细节</div>
+          <p class="guide-card-desc">鼠标/手指<strong>左右拖动</strong>环顾整条街景，<strong>滚轮或双指捏合</strong>放大看清远处招牌、站牌、高架桥和建筑地标。</p>
+        </div>
+
+        <div class="guide-card">
+          <div class="guide-illus" aria-hidden="true">
+            <svg viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="6" y="8" width="208" height="80" rx="12" fill="#0b1324" stroke="#38bdf8" stroke-opacity="0.35"/>
+              <rect x="24" y="24" width="172" height="24" rx="12" fill="#111c33" stroke="#475569"/>
+              <text x="52" y="40" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="700">W</text>
+              <text x="110" y="40" text-anchor="middle" fill="#f472b6" font-size="12" font-weight="800">N · 正北</text>
+              <text x="168" y="40" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="700">E</text>
+              <polygon points="110,55 103,72 110,68 117,72" fill="#f472b6"/>
+              <text x="110" y="83" text-anchor="middle" fill="#cbd5e1" font-size="10">N 严格对应大地图正上方</text>
+            </svg>
+          </div>
+          <div class="guide-card-title">② 看顶部校准罗盘定方向</div>
+          <p class="guide-card-desc">屏幕最上方罗盘已校准<strong>真实正北（N = 地图正上方）</strong>！顺着远处雪山、海岸线或马路走向，能秒排掉一大半错误区域。</p>
+        </div>
+
+        <div class="guide-card">
+          <div class="guide-illus" aria-hidden="true">
+            <svg viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="6" y="8" width="208" height="80" rx="12" fill="#0b1324" stroke="#38bdf8" stroke-opacity="0.35"/>
+              <circle cx="80" cy="48" r="24" fill="#22c55e" fill-opacity="0.14" stroke="#22c55e" stroke-dasharray="4 3"/>
+              <circle cx="80" cy="48" r="7" fill="#22c55e"/>
+              <path d="M80 48 L128 36" stroke="#fde047" stroke-width="2" stroke-dasharray="4 3"/>
+              <circle cx="128" cy="36" r="5" fill="#f472b6"/>
+              <rect x="136" y="44" width="66" height="24" rx="8" fill="#1e293b" stroke="#fde047" stroke-opacity="0.6"/>
+              <text x="169" y="60" text-anchor="middle" fill="#fde047" font-size="11" font-weight="800">5000 分!</text>
+            </svg>
+          </div>
+          <div class="guide-card-title">③ 地图插旗计分 &amp; 曳尔沐提示</div>
+          <p class="guide-card-desc">打开大地图点击插旗，<strong>误差 ≤53 米直接拿 5000 满分</strong>！卡壳时点右下角<strong>曳尔沐头像</strong>可领 2 条渐进提示（整人难度除外 😏）。</p>
+        </div>
+
+        <div class="guide-card">
+          <div class="guide-illus" aria-hidden="true">
+            <svg viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="6" y="8" width="208" height="80" rx="12" fill="#0b1324" stroke="#38bdf8" stroke-opacity="0.35"/>
+              <rect x="22" y="24" width="52" height="48" rx="10" fill="#172554" stroke="#38bdf8" stroke-opacity="0.5"/>
+              <text x="48" y="46" text-anchor="middle" font-size="16">📅</text>
+              <text x="48" y="63" text-anchor="middle" fill="#bae6fd" font-size="10" font-weight="700">每日一考</text>
+              <rect x="84" y="24" width="52" height="48" rx="10" fill="#3b0764" stroke="#c084fc" stroke-opacity="0.5"/>
+              <text x="110" y="46" text-anchor="middle" font-size="16">⚔️</text>
+              <text x="110" y="63" text-anchor="middle" fill="#e9d5ff" font-size="10" font-weight="700">同题 PK</text>
+              <rect x="146" y="24" width="52" height="48" rx="10" fill="#422006" stroke="#facc15" stroke-opacity="0.5"/>
+              <text x="172" y="46" text-anchor="middle" font-size="16">🏆</text>
+              <text x="172" y="63" text-anchor="middle" fill="#fef08a" font-size="10" font-weight="700">投稿上榜</text>
+            </svg>
+          </div>
+          <div class="guide-card-title">④ 每日同卷 + 群友 PK + 摄影共创</div>
+          <p class="guide-card-desc">每天 0 点刷新全网同卷每日一考并统计<strong>击败百分比</strong>；打完可一键复制无剧透 B站 Emoji 战绩，或甩同题链接拷打群友！</p>
+        </div>
+      </div>
+
+      <div class="pack-footer">
+        <span class="pin-status">💡 手机切后台也不怕：进行中的对局会自动保存，回来可接着打</span>
+        <button class="btn btn-primary" id="btnGuideStartNow" type="button">知道了，这就去逛海特洛！</button>
       </div>
     </div>
   </div>

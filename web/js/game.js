@@ -36,6 +36,8 @@ const BEST_STORAGE_KEY = 'nte_tuxun_best_v1';
 const PROGRESS_STORAGE_KEY = 'nte_tuxun_progress_v1';
 const DAILY_STORAGE_KEY = 'nte_tuxun_daily_v1';
 const TIPS_STORAGE_KEY = 'nte_tuxun_tips_seen_v1';
+const RESUME_STORAGE_KEY = 'nte_tuxun_resume_v1';
+const RESUME_TTL_MS = 6 * 3600 * 1000;
 const DEFAULT_CITY_ID = 'hethereau';
 const DESIRED_ROUNDS = 5;
 const TIMED_SECONDS = 60;
@@ -107,6 +109,17 @@ const dom = {
   dailyDateSubtitle: document.getElementById('dailyDateSubtitle'),
   dailyStatusBadge: document.getElementById('dailyStatusBadge'),
   linkLocalEditor: document.getElementById('linkLocalEditor'),
+  btnOpenGuide: document.getElementById('btnOpenGuide'),
+  btnOpenGuideFooter: document.getElementById('btnOpenGuideFooter'),
+  guideOverlay: document.getElementById('guideOverlay'),
+  btnCloseGuide: document.getElementById('btnCloseGuide'),
+  btnGuideStartNow: document.getElementById('btnGuideStartNow'),
+  resumeBanner: document.getElementById('resumeBanner'),
+  resumeBannerText: document.getElementById('resumeBannerText'),
+  btnResumeSession: document.getElementById('btnResumeSession'),
+  btnDiscardSession: document.getElementById('btnDiscardSession'),
+  linkAuthorBilibili: document.getElementById('linkAuthorBilibili'),
+  linkTutorialVideo: document.getElementById('linkTutorialVideo'),
   btnOpenCredits: document.getElementById('btnOpenCredits'),
   icpFooterBar: document.getElementById('icpFooterBar'),
   btnOpenPackBuilder: document.getElementById('btnOpenPackBuilder'),
@@ -185,6 +198,7 @@ const app = {
   mapMeta: null,
   allSpots: [],
   siteConfig: {},
+  pendingResume: null,
   dailyTodayStats: null,
   lastDailyGlobalStats: null,
   firstTipsTimer: null,
@@ -424,6 +438,186 @@ function renderIcpFooter() {
   }
   dom.icpFooterBar.innerHTML = parts.join('');
   dom.icpFooterBar.classList.remove('hidden');
+}
+
+function applyExternalConfigLinks() {
+  const cfg = app.siteConfig || {};
+  const authorUrl = String(cfg.authorBilibiliUrl || '').trim();
+  if (dom.linkAuthorBilibili) {
+    if (authorUrl && authorUrl.startsWith('https://')) {
+      dom.linkAuthorBilibili.href = authorUrl;
+      dom.linkAuthorBilibili.classList.remove('hidden');
+    } else {
+      dom.linkAuthorBilibili.classList.add('hidden');
+    }
+  }
+  const tutorialUrl = String(cfg.tutorialVideoUrl || '').trim();
+  if (dom.linkTutorialVideo) {
+    if (tutorialUrl && tutorialUrl.startsWith('https://')) {
+      dom.linkTutorialVideo.href = tutorialUrl;
+      dom.linkTutorialVideo.classList.remove('hidden');
+    } else {
+      dom.linkTutorialVideo.classList.add('hidden');
+    }
+  }
+}
+
+function openGuideModal() {
+  if (dom.guideOverlay) dom.guideOverlay.classList.remove('hidden');
+}
+
+function closeGuideModal() {
+  if (dom.guideOverlay) dom.guideOverlay.classList.add('hidden');
+}
+
+function clearActiveSession() {
+  app.pendingResume = null;
+  try {
+    localStorage.removeItem(RESUME_STORAGE_KEY);
+  } catch (_) {
+    // ignore storage errors
+  }
+  if (dom.resumeBanner) dom.resumeBanner.classList.add('hidden');
+}
+
+function saveActiveSession(nextIndex = app.currentIndex) {
+  if (!Array.isArray(app.rounds) || app.rounds.length === 0) return;
+  if (app.results.length >= app.rounds.length) {
+    clearActiveSession();
+    return;
+  }
+  try {
+    const payload = {
+      version: 1,
+      savedAt: Date.now(),
+      difficulty: app.difficulty,
+      timedMode: app.timedMode,
+      activeDailyDateKey: app.activeDailyDateKey,
+      activeDailyAttemptNo: app.activeDailyAttemptNo,
+      activeChallenge: app.activeChallenge
+        ? {
+            spotIds: app.activeChallenge.spots.map((s) => s.id),
+            timedMode: Boolean(app.activeChallenge.timedMode),
+            challengerScore: app.activeChallenge.challengerScore,
+            challengerName: app.activeChallenge.challengerName || '',
+          }
+        : null,
+      roundIds: app.rounds.map((s) => s.id),
+      currentIndex: Math.min(nextIndex, app.rounds.length - 1),
+      results: app.results.map((r) => ({
+        roundIndex: r.roundIndex,
+        spotId: r.spot.id,
+        guess: r.guess,
+        truth: r.truth,
+        distance: r.distance,
+        distanceText: r.distanceText,
+        score: r.score,
+        timedOut: Boolean(r.timedOut),
+      })),
+    };
+    localStorage.setItem(RESUME_STORAGE_KEY, JSON.stringify(payload));
+  } catch (_) {
+    // ignore quota errors
+  }
+}
+
+function loadPendingResumeSession() {
+  try {
+    const raw = localStorage.getItem(RESUME_STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (!saved || saved.version !== 1 || !Array.isArray(saved.roundIds) || saved.roundIds.length === 0) {
+      return null;
+    }
+    if (!Number.isFinite(saved.savedAt) || Date.now() - saved.savedAt > RESUME_TTL_MS) {
+      localStorage.removeItem(RESUME_STORAGE_KEY);
+      return null;
+    }
+    if (saved.activeDailyDateKey && saved.activeDailyDateKey !== getChinaDateKey()) {
+      localStorage.removeItem(RESUME_STORAGE_KEY);
+      return null;
+    }
+    const spotMap = new Map(app.allSpots.map((s) => [s.id, s]));
+    const rounds = saved.roundIds.map((id) => spotMap.get(id)).filter(Boolean);
+    if (rounds.length !== saved.roundIds.length) {
+      localStorage.removeItem(RESUME_STORAGE_KEY);
+      return null;
+    }
+    const results = [];
+    for (const r of Array.isArray(saved.results) ? saved.results : []) {
+      const sp = spotMap.get(r.spotId);
+      if (!sp) return null;
+      results.push({
+        roundIndex: Number(r.roundIndex) || results.length + 1,
+        spot: sp,
+        guess: r.guess || null,
+        truth: r.truth || { x: sp.x, y: sp.y },
+        distance: r.distance ?? null,
+        distanceText: String(r.distanceText || ''),
+        score: Number(r.score) || 0,
+        timedOut: Boolean(r.timedOut),
+      });
+    }
+    if (results.length >= rounds.length) {
+      localStorage.removeItem(RESUME_STORAGE_KEY);
+      return null;
+    }
+    const nextIdx = Math.min(Math.max(results.length, Number(saved.currentIndex) || 0), rounds.length - 1);
+    return {
+      difficulty: saved.difficulty || 'regular',
+      timedMode: Boolean(saved.timedMode),
+      activeDailyDateKey: saved.activeDailyDateKey || null,
+      activeDailyAttemptNo: Number(saved.activeDailyAttemptNo) || 1,
+      activeChallenge: saved.activeChallenge
+        ? {
+            spots: rounds,
+            timedMode: Boolean(saved.activeChallenge.timedMode),
+            challengerScore: saved.activeChallenge.challengerScore,
+            challengerName: saved.activeChallenge.challengerName || '',
+          }
+        : null,
+      rounds,
+      results,
+      nextIndex: nextIdx,
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+function renderResumeBanner() {
+  if (!dom.resumeBanner || !dom.resumeBannerText) return;
+  if (!app.pendingResume || app.incomingChallenge) {
+    dom.resumeBanner.classList.add('hidden');
+    return;
+  }
+  const pr = app.pendingResume;
+  const curScore = pr.results.reduce((acc, r) => acc + r.score, 0);
+  const modeTag = pr.activeDailyDateKey
+    ? `每日一考 ${pr.activeDailyDateKey}`
+    : pr.activeChallenge
+      ? '同题 PK 挑战'
+      : (DIFFICULTY_META[pr.difficulty] || DIFFICULTY_META.regular).label;
+  dom.resumeBannerText.textContent = `💾 检测到上次未完成的「${modeTag}」（进度 ${pr.results.length + 1} / ${pr.rounds.length} 轮 · 当前 ${curScore} 分）`;
+  dom.resumeBanner.classList.remove('hidden');
+}
+
+async function resumeSavedSession() {
+  const pr = app.pendingResume;
+  if (!pr) return;
+  app.pendingResume = null;
+  if (dom.resumeBanner) dom.resumeBanner.classList.add('hidden');
+  app.difficulty = pr.difficulty;
+  app.timedMode = pr.timedMode;
+  dom.modeTimed.classList.toggle('active', app.timedMode);
+  dom.modeRelax.classList.toggle('active', !app.timedMode);
+  app.activeDailyDateKey = pr.activeDailyDateKey;
+  app.activeDailyAttemptNo = pr.activeDailyAttemptNo;
+  app.activeChallenge = pr.activeChallenge;
+  app.rounds = pr.rounds;
+  app.results = pr.results;
+  app.currentIndex = pr.nextIndex;
+  await beginRound(pr.nextIndex);
 }
 
 function renderCreditsBoard() {
@@ -936,6 +1130,7 @@ function refreshStartStats() {
 }
 
 async function startGame() {
+  clearActiveSession();
   app.activeDailyDateKey = null;
   if (app.incomingChallenge && app.incomingChallenge.spots.length > 0) {
     app.activeChallenge = app.incomingChallenge;
@@ -963,6 +1158,7 @@ async function startGame() {
 }
 
 async function startDailyChallenge() {
+  clearActiveSession();
   const dateKey = getChinaDateKey();
   const picked = sampleDailySpots(app.allSpots, dateKey, DESIRED_ROUNDS);
   if (picked.length === 0) return;
@@ -1049,6 +1245,7 @@ async function beginRound(index) {
     ? getDailyInitialHeadingDeg(app.activeDailyDateKey, spot.id)
     : Math.random() * 360;
 
+  saveActiveSession(index);
   await loadCurrentRoundPanorama(index, token, { forceReload: false });
 }
 
@@ -1085,6 +1282,7 @@ function submitCurrentRound(fromTimeout = false) {
   };
   app.results.push(record);
   markSpotPlayed(spot.id);
+  saveActiveSession(app.currentIndex + 1);
 
   showRoundResult(record);
 }
@@ -1167,6 +1365,7 @@ function showRoundResult(record) {
 }
 
 function showFinalSummary() {
+  clearActiveSession();
   setPhase('summary');
   const totalScore = app.results.reduce((acc, r) => acc + r.score, 0);
   const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
@@ -1648,6 +1847,8 @@ function bindUI() {
     stopTimer();
     setPhase('start');
     refreshStartStats();
+    app.pendingResume = loadPendingResumeSession();
+    renderResumeBanner();
   });
 
   dom.btnFocusCity.addEventListener('click', () => app.playMap.resetFocus());
@@ -1723,6 +1924,32 @@ function bindUI() {
   }
   if (dom.btnOpenContribute) {
     dom.btnOpenContribute.addEventListener('click', () => openContributeModal(null));
+  }
+  if (dom.btnOpenGuide) {
+    dom.btnOpenGuide.addEventListener('click', () => openGuideModal());
+  }
+  if (dom.btnOpenGuideFooter) {
+    dom.btnOpenGuideFooter.addEventListener('click', () => openGuideModal());
+  }
+  if (dom.btnCloseGuide) {
+    dom.btnCloseGuide.addEventListener('click', () => closeGuideModal());
+  }
+  if (dom.btnGuideStartNow) {
+    dom.btnGuideStartNow.addEventListener('click', () => closeGuideModal());
+  }
+  if (dom.guideOverlay) {
+    dom.guideOverlay.addEventListener('click', (e) => {
+      if (e.target === dom.guideOverlay) closeGuideModal();
+    });
+  }
+  if (dom.btnResumeSession) {
+    dom.btnResumeSession.addEventListener('click', () => resumeSavedSession());
+  }
+  if (dom.btnDiscardSession) {
+    dom.btnDiscardSession.addEventListener('click', () => {
+      clearActiveSession();
+      showToast('已放弃上次未完成对局');
+    });
   }
   if (dom.btnOpenCredits) {
     dom.btnOpenCredits.addEventListener('click', () => openCreditsModal());
@@ -1915,6 +2142,7 @@ async function boot() {
       }
     }
     renderIcpFooter();
+    applyExternalConfigLinks();
     fetchTodayDailyStatsPreview();
     const { cities, activeCity } = cityConfig;
     app.cities = cities;
@@ -1953,6 +2181,8 @@ async function boot() {
     // Unlock start screen immediately once spots & meta are ready (do not block on map decode)
     refreshStartStats();
     renderCreditsBoard();
+    app.pendingResume = loadPendingResumeSession();
+    renderResumeBanner();
 
     // Load shared map image once in background for all 3 canvases, then gently warm likely first panorama
     const mapUrl = `./${app.mapMeta.image}`;

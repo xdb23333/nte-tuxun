@@ -3,6 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style id="localGuardStyle">html { visibility: hidden; }</style>
+  <script>
+    (function () {
+      var h = window.location.hostname;
+      var isLocal = window.location.protocol === 'file:' || h === '127.0.0.1' || h === 'localhost' || h === '[::1]';
+      if (!isLocal) {
+        window.location.replace('./');
+      } else {
+        var st = document.getElementById('localGuardStyle');
+        if (st) st.remove();
+      }
+    })();
+  </script>
   <title>异环街溜子之战·海特洛市 · 本地录题工作台</title>
   <link rel="stylesheet" href="./web/css/style.css" />
 </head>

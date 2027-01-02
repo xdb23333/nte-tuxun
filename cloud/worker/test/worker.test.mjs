@@ -192,6 +192,26 @@ class MockD1 {
           db.submissions.delete(a[0]);
           return { success: true };
         }
+        if (normSql === "DELETE FROM daily_scores") {
+          db.dailyScores = [];
+          return { success: true };
+        }
+        if (normSql === "DELETE FROM spot_feedback") {
+          db.feedback = [];
+          return { success: true };
+        }
+        if (normSql === "DELETE FROM submission_files") {
+          db.files = [];
+          return { success: true };
+        }
+        if (normSql === "DELETE FROM submissions") {
+          db.submissions.clear();
+          return { success: true };
+        }
+        if (normSql === "DELETE FROM rate_limits") {
+          db.rateLimits = [];
+          return { success: true };
+        }
         throw new Error(`Unhandled RUN in MockD1: ${normSql}`);
       },
     };
@@ -500,4 +520,32 @@ test("daily challenge scores lock first run per IP and compute average and beatP
   assert.equal(stats.totalPlayers, 3);
   assert.equal(stats.avgScore, 15000);
   assert.equal(stats.beatPercent, 66.7);
+
+  // Protected reset-beta requires both ADMIN_TOKEN and exact confirm phrase
+  const resetNoConfirm = await worker.fetch(
+    new Request("https://api.example.com/v1/admin/reset-beta", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.ADMIN_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ confirm: "NOPE" }),
+    }),
+    env,
+  );
+  assert.equal(resetNoConfirm.status, 400);
+
+  const resetOk = await worker.fetch(
+    new Request("https://api.example.com/v1/admin/reset-beta", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.ADMIN_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ confirm: "RESET_ALL_BETA_DATA", scopes: ["daily_scores"] }),
+    }),
+    env,
+  );
+  assert.equal(resetOk.status, 200);
+  assert.equal(db.dailyScores.length, 0);
 });

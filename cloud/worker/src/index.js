@@ -924,6 +924,51 @@ async function handleGetDailyStats(request, env, corsHeaders) {
   return jsonResp({ ok: true, ...stats }, 200, corsHeaders);
 }
 
+const VALID_RESET_SCOPES = new Set(["daily_scores", "spot_feedback", "submissions", "rate_limits"]);
+
+async function handleAdminResetBeta(request, env, corsHeaders) {
+  if (!checkAdminAuth(request, env)) {
+    return jsonResp({ ok: false, error: "Unauthorized" }, 401, corsHeaders);
+  }
+  let payload;
+  try {
+    payload = JSON.parse(await request.text());
+  } catch (_) {
+    return jsonResp({ ok: false, error: "Invalid JSON body" }, 400, corsHeaders);
+  }
+  if (!payload || payload.confirm !== "RESET_ALL_BETA_DATA") {
+    return jsonResp(
+      { ok: false, error: "缺少确认口令 confirm: 'RESET_ALL_BETA_DATA'" },
+      400,
+      corsHeaders,
+    );
+  }
+  const rawScopes = Array.isArray(payload.scopes) && payload.scopes.length > 0
+    ? payload.scopes
+    : ["daily_scores", "spot_feedback", "submissions", "rate_limits"];
+  const scopes = rawScopes.filter((s) => VALID_RESET_SCOPES.has(s));
+  if (scopes.length === 0) {
+    return jsonResp({ ok: false, error: "未指定有效的清理范围" }, 400, corsHeaders);
+  }
+
+  const stmts = [];
+  if (scopes.includes("daily_scores")) {
+    stmts.push(env.DB.prepare("DELETE FROM daily_scores"));
+  }
+  if (scopes.includes("spot_feedback")) {
+    stmts.push(env.DB.prepare("DELETE FROM spot_feedback"));
+  }
+  if (scopes.includes("submissions")) {
+    stmts.push(env.DB.prepare("DELETE FROM submission_files"));
+    stmts.push(env.DB.prepare("DELETE FROM submissions"));
+  }
+  if (scopes.includes("rate_limits")) {
+    stmts.push(env.DB.prepare("DELETE FROM rate_limits"));
+  }
+  await env.DB.batch(stmts);
+  return jsonResp({ ok: true, cleared: scopes }, 200, corsHeaders);
+}
+
 export default {
   async fetch(request, env) {
     const corsHeaders = buildCorsHeaders(request, env);
@@ -965,6 +1010,10 @@ export default {
 
       if (request.method === "GET" && path === "/v1/admin/feedback") {
         return await handleAdminFeedbackList(request, env, corsHeaders);
+      }
+
+      if (request.method === "POST" && path === "/v1/admin/reset-beta") {
+        return await handleAdminResetBeta(request, env, corsHeaders);
       }
 
       const adminFbMatch = /^\/v1\/admin\/feedback\/([^/]+)$/.exec(path);
