@@ -49,6 +49,7 @@ class MockD1 {
     this.files = [];
     this.rateLimits = [];
     this.feedback = [];
+    this.dailyScores = [];
     this._fbSeq = 1;
   }
 
@@ -88,6 +89,22 @@ class MockD1 {
         if (normSql.includes("FROM spot_feedback ORDER BY created_ts DESC")) {
           const rows = [...db.feedback].sort((x, y) => y.created_ts - x.created_ts);
           return { results: rows };
+        }
+        if (normSql.startsWith("SELECT score FROM daily_scores WHERE date_key = ? AND ip_hash = ?")) {
+          const [dateKey, ipHash] = a;
+          const found = db.dailyScores.find((r) => r.date_key === dateKey && r.ip_hash === ipHash);
+          return { results: found ? [{ score: found.score }] : [] };
+        }
+        if (normSql.includes("FROM daily_scores WHERE date_key = ?")) {
+          const hasScore = a.length === 3;
+          const dateKey = hasScore ? a[2] : a[0];
+          const targetScore = hasScore ? Number(a[0]) : null;
+          const rows = db.dailyScores.filter((r) => r.date_key === dateKey);
+          const total = rows.length;
+          const avg_score = total > 0 ? rows.reduce((acc, r) => acc + r.score, 0) / total : null;
+          const below_cnt = hasScore ? rows.filter((r) => r.score < targetScore).length : 0;
+          const equal_cnt = hasScore ? rows.filter((r) => r.score === targetScore).length : 0;
+          return { results: [{ total, avg_score, below_cnt, equal_cnt }] };
         }
         if (normSql.includes("FROM submissions WHERE status = ?")) {
           const [status] = a;
@@ -142,6 +159,14 @@ class MockD1 {
         }
         if (normSql.startsWith("DELETE FROM spot_feedback WHERE spot_id = ?")) {
           db.feedback = db.feedback.filter((f) => f.spot_id !== a[0]);
+          return { success: true };
+        }
+        if (normSql.startsWith("INSERT OR IGNORE INTO daily_scores")) {
+          const [date_key, ip_hash, score, max_score, created_at, created_ts] = a;
+          const dup = db.dailyScores.find((r) => r.date_key === date_key && r.ip_hash === ip_hash);
+          if (!dup) {
+            db.dailyScores.push({ date_key, ip_hash, score, max_score, created_at, created_ts });
+          }
           return { success: true };
         }
         if (normSql.startsWith("INSERT INTO submission_files") && normSql.includes("'frame'")) {
@@ -400,4 +425,79 @@ test("spot feedback submission, dedupe rate limit, ranking aggregation, and admi
   );
   assert.equal(clearRes.status, 200);
   assert.equal(db.feedback.filter((f) => f.spot_id === "spot_bad_01").length, 0);
+});
+
+test("daily challenge scores lock first run per IP and compute average and beatPercent", async () => {
+  const db = new MockD1();
+  const env = {
+    DB: db,
+    ADMIN_TOKEN: "super-secret-admin-token-123456",
+    IP_SALT: "random-salt-xyz",
+    ALLOWED_ORIGINS: "https://tuxun.example.com",
+  };
+  const nowUtc8 = new Date(Date.now() + 8 * 3600 * 1000);
+  const todayKey = nowUtc8.toISOString().slice(0, 10);
+
+  const postScore = (ip, body) =>
+    worker.fetch(
+      new Request("https://api.example.com/v1/daily/score", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://tuxun.example.com",
+          "CF-Connecting-IP": ip,
+        },
+        body: JSON.stringify(body),
+      }),
+      env,
+    );
+
+  // Reject out-of-range score and far-future date
+  assert.equal((await postScore("203.0.113.1", { dateKey: todayKey, score: 30000, maxScore: 25000 })).status, 400);
+  assert.equal((await postScore("203.0.113.1", { dateKey: "2099-01-01", score: 15000, maxScore: 25000 })).status, 400);
+
+  // Player 1 first run: 10000 -> sole player => 100%
+  const r1 = await postScore("203.0.113.1", { dateKey: todayKey, score: 10000, maxScore: 25000 });
+  assert.equal(r1.status, 201);
+  const d1 = await r1.json();
+  assert.equal(d1.totalPlayers, 1);
+  assert.equal(d1.avgScore, 10000);
+  assert.equal(d1.beatPercent, 100);
+  assert.equal(d1.alreadyRecorded, false);
+
+  // Player 2 first run: 20000 -> beats 1/1 other => 100%, avg 15000
+  const r2 = await postScore("203.0.113.2", { dateKey: todayKey, score: 20000, maxScore: 25000 });
+  assert.equal(r2.status, 201);
+  const d2 = await r2.json();
+  assert.equal(d2.totalPlayers, 2);
+  assert.equal(d2.avgScore, 15000);
+  assert.equal(d2.beatPercent, 100);
+
+  // Player 3 first run: 15000 -> beats 1/2 others => 50%, avg 15000
+  const r3 = await postScore("203.0.113.3", { dateKey: todayKey, score: 15000, maxScore: 25000 });
+  assert.equal(r3.status, 201);
+  const d3 = await r3.json();
+  assert.equal(d3.totalPlayers, 3);
+  assert.equal(d3.avgScore, 15000);
+  assert.equal(d3.beatPercent, 50);
+
+  // Player 1 replays with 25000 -> must NOT overwrite official first run (10000)
+  const r1Replay = await postScore("203.0.113.1", { dateKey: todayKey, score: 25000, maxScore: 25000 });
+  assert.equal(r1Replay.status, 200);
+  const d1Replay = await r1Replay.json();
+  assert.equal(d1Replay.alreadyRecorded, true);
+  assert.equal(d1Replay.officialScore, 10000);
+  assert.equal(d1Replay.totalPlayers, 3);
+  assert.equal(d1Replay.beatPercent, 0);
+
+  // Public GET /v1/daily/stats
+  const statsRes = await worker.fetch(
+    new Request(`https://api.example.com/v1/daily/stats?date=${todayKey}&score=18000`),
+    env,
+  );
+  assert.equal(statsRes.status, 200);
+  const stats = await statsRes.json();
+  assert.equal(stats.totalPlayers, 3);
+  assert.equal(stats.avgScore, 15000);
+  assert.equal(stats.beatPercent, 66.7);
 });

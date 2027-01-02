@@ -19,10 +19,17 @@
   <!-- 全屏 360° 全景画布 -->
   <canvas id="panoCanvas"></canvas>
 
-  <!-- 全景加载过渡指示器（避免弱网切题黑屏错觉） -->
+  <!-- 全景加载过渡指示器（避免弱网切题黑屏错觉，支持失败手动重试） -->
   <div class="pano-loading hidden" id="panoLoading" role="status" aria-live="polite">
-    <span class="pano-spinner" aria-hidden="true"></span>
+    <span class="pano-spinner" id="panoSpinner" aria-hidden="true"></span>
     <span id="panoLoadingText">正在前往海特洛街区…</span>
+    <button class="btn btn-sm btn-primary hidden" id="btnRetryPano" type="button">🔄 点击重试</button>
+  </div>
+
+  <!-- 首次游玩轻量操作提示条（仅首次展示一次，不打扰老玩家） -->
+  <div class="first-tips-banner hidden" id="firstRunTipsBanner" role="note">
+    <span>👆 拖动环顾 / 双指缩放 · 🧭 顶部罗盘已校准正北 · 💬 卡壳可点曳尔沐要提示</span>
+    <button class="first-tips-close" id="btnCloseFirstTips" type="button" aria-label="关闭提示">✕</button>
   </div>
 
   <!-- 顶部校准罗盘 -->
@@ -194,10 +201,12 @@
       <div class="start-footer">
         <span>美术与地图素材归属 Perfect World / Hotta Studio · GPL-3.0 粉丝非商用开源</span>
         <div class="start-footer-links">
+          <button class="btn-link" id="btnOpenCredits" type="button">🏆 摄影师鸣谢榜</button>
           <button class="btn-link hidden" id="btnResetProgress" type="button">重置探索记录</button>
           <a href="./editor.html" id="linkLocalEditor">本地录题工作台 →</a>
         </div>
       </div>
+      <div class="icp-footer hidden" id="icpFooterBar"></div>
     </div>
   </div>
 
@@ -256,11 +265,12 @@
           </div>
         </div>
         <div class="notice-banner hidden" id="sumBestNotice">🎉 刷新个人历史最高分纪录！</div>
+        <div class="notice-banner daily-global-banner hidden" id="sumDailyGlobalNotice"></div>
         <div class="notice-banner hidden" id="sumChallengeResult"></div>
         <div class="round-list" id="sumRoundList"></div>
         <div class="side-actions share-grid">
-          <button class="btn" id="btnCopyShare">📋 复制战绩</button>
-          <button class="btn" id="btnCopyChallenge">⚔️ 同题挑战链</button>
+          <button class="btn" id="btnCopyShare">📋 复制B站战绩</button>
+          <button class="btn" id="btnCopyChallenge">⚔️ 甩这5题给群友PK</button>
           <button class="btn" id="btnSaveCard">🖼️ 存战绩长图</button>
           <button class="btn btn-primary" id="btnPlayAgain">再来一局</button>
         </div>
@@ -318,6 +328,11 @@
       <p class="contribute-intro">
         拖入 <strong>8～12 秒 360° 环拍录屏</strong>（或 8～16 张环拍截图）+ <strong>1 张带黄箭头的大地图位置截图</strong>即可投稿！视频在你的浏览器本地完成抽帧与 UID 遮罩，绝不上传原视频或暴露隐私。
       </p>
+
+      <div class="contrib-credits-bar" id="contribCreditsBar">
+        <span id="contribCreditsSummary">🏆 录用后每道题结算页都会署名，还会自动登上「海特洛摄影师鸣谢榜」并挂出你的 B站 主页！</span>
+        <button class="btn btn-sm" id="btnOpenCreditsFromSubmit" type="button">查看鸣谢榜 →</button>
+      </div>
 
       <div class="notice-banner challenge-banner hidden" id="contribTargetBanner">
         <div id="contribTargetText"></div>
@@ -519,6 +534,28 @@
       <div class="pack-footer">
         <span class="pin-status" id="feedbackChannelHint">匿名提交，绝不收集任何账号信息</span>
         <button class="btn btn-primary" id="btnSubmitFeedback" type="button">🚀 发送吐槽反馈</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 社区摄影师鸣谢榜弹窗（自动从 spots.json 实时聚合，零手动维护） -->
+  <div class="overlay hidden" id="creditsOverlay">
+    <div class="credits-modal">
+      <div class="pack-head">
+        <div>
+          <div class="brand-pill">🏆 海特洛街景共创荣誉殿堂</div>
+          <h2 class="pack-title">社区摄影师鸣谢榜</h2>
+        </div>
+        <button class="btn btn-sm" id="btnCloseCredits" type="button">关闭</button>
+      </div>
+      <p class="contribute-intro">
+        感谢每一位扛着相机穿梭海特洛大街小巷的街溜子！本榜单由题库数据自动实时统计，投稿录用即永久上榜并在对应题目结算页署名展示。
+      </p>
+      <div class="credits-founder-card" id="creditsFounderCard"></div>
+      <div class="credits-list" id="creditsList"></div>
+      <div class="pack-footer">
+        <span class="pin-status">✨ 欢迎高配显卡大佬拍 2K/4K 街景，可挂 B站 / GitHub 主页引流</span>
+        <button class="btn btn-primary" id="btnCreditsToSubmit" type="button">📸 我也要投稿上榜</button>
       </div>
     </div>
   </div>

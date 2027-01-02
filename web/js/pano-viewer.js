@@ -292,16 +292,8 @@ export class PanoViewer {
     return off;
   }
 
-  _fetchImage(imageUrl) {
-    const cached = this._imgCache.get(imageUrl);
-    if (cached) {
-      // Touch for LRU recency
-      this._imgCache.delete(imageUrl);
-      this._imgCache.set(imageUrl, cached);
-      return cached;
-    }
-
-    const promise = new Promise((resolve, reject) => {
+  _loadImageOnce(srcUrl) {
+    return new Promise((resolve, reject) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.decoding = 'async';
@@ -312,13 +304,54 @@ export class PanoViewer {
           resolve(img);
         }
       };
-      img.onerror = () => {
-        this._imgCache.delete(imageUrl);
-        reject(new Error(`全景图加载失败: ${imageUrl}`));
-      };
-      img.src = imageUrl;
+      img.onerror = () => reject(new Error(`全景图加载失败: ${srcUrl}`));
+      img.src = srcUrl;
     });
+  }
 
+  _fetchImage(imageUrl, opts = {}) {
+    const retries = Number.isInteger(opts.retries) ? Math.max(0, opts.retries) : 0;
+    const forceReload = Boolean(opts.forceReload);
+    const shouldContinue = typeof opts.shouldContinue === 'function' ? opts.shouldContinue : () => !this._destroyed;
+    const onRetry = typeof opts.onRetry === 'function' ? opts.onRetry : null;
+
+    if (forceReload) {
+      this._imgCache.delete(imageUrl);
+    } else {
+      const cached = this._imgCache.get(imageUrl);
+      if (cached) {
+        this._imgCache.delete(imageUrl);
+        this._imgCache.set(imageUrl, cached);
+        return cached;
+      }
+    }
+
+    const attemptLoad = async () => {
+      let lastErr = null;
+      for (let attempt = 0; attempt <= retries; attempt += 1) {
+        if (!shouldContinue()) {
+          throw new Error('SUPERSEDED');
+        }
+        const src =
+          attempt === 0 && !forceReload
+            ? imageUrl
+            : `${imageUrl}${imageUrl.includes('?') ? '&' : '?'}_r=${Date.now()}_${attempt}`;
+        try {
+          return await this._loadImageOnce(src);
+        } catch (err) {
+          lastErr = err;
+          if (attempt < retries && shouldContinue()) {
+            const delayMs = 600 * (attempt + 1);
+            if (onRetry) onRetry(attempt + 1, retries);
+            await new Promise((r) => setTimeout(r, delayMs));
+          }
+        }
+      }
+      this._imgCache.delete(imageUrl);
+      throw lastErr || new Error(`全景图加载失败: ${imageUrl}`);
+    };
+
+    const promise = attemptLoad();
     this._imgCache.set(imageUrl, promise);
     while (this._imgCache.size > this._maxCachedPanos) {
       const oldestKey = this._imgCache.keys().next().value;
@@ -327,9 +360,13 @@ export class PanoViewer {
     return promise;
   }
 
+  clearCachedPanorama(imageUrl) {
+    if (imageUrl) this._imgCache.delete(imageUrl);
+  }
+
   preloadPanorama(imageUrl) {
     if (!imageUrl || this._destroyed) return Promise.resolve(null);
-    return this._fetchImage(imageUrl).catch(() => null);
+    return this._fetchImage(imageUrl, { retries: 0 }).catch(() => null);
   }
 
   loadPanorama(imageUrl, opts = {}) {
@@ -353,7 +390,13 @@ export class PanoViewer {
       this.state.yaw = this.state.northOffsetDeg;
     }
 
-    return this._fetchImage(imageUrl).then(
+    const retries = Number.isInteger(opts.retries) ? opts.retries : 2;
+    return this._fetchImage(imageUrl, {
+      retries,
+      forceReload: Boolean(opts.forceReload),
+      shouldContinue: () => !this._destroyed && token === this.state.loadToken,
+      onRetry: opts.onRetry,
+    }).then(
       (img) => {
         if (this._destroyed || token !== this.state.loadToken) {
           return { superseded: true };
@@ -368,7 +411,7 @@ export class PanoViewer {
         return { width: img.naturalWidth, height: img.naturalHeight, superseded: false };
       },
       (err) => {
-        if (this._destroyed || token !== this.state.loadToken) {
+        if (this._destroyed || token !== this.state.loadToken || (err && err.message === 'SUPERSEDED')) {
           return { superseded: true };
         }
         throw err;

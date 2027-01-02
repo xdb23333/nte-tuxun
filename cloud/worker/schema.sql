@@ -66,3 +66,18 @@ CREATE INDEX IF NOT EXISTS idx_feedback_spot_ts
 
 CREATE INDEX IF NOT EXISTS idx_feedback_ip_ts
   ON spot_feedback(ip_hash, created_ts DESC);
+
+-- 每日一考全网匿名首通成绩分布表（按 date_key + ip_hash 每日仅计首通分，防刷榜）
+CREATE TABLE IF NOT EXISTS daily_scores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  date_key TEXT NOT NULL,
+  ip_hash TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  max_score INTEGER NOT NULL DEFAULT 25000,
+  created_at TEXT NOT NULL,
+  created_ts INTEGER NOT NULL,
+  UNIQUE(date_key, ip_hash)
+);
+
+CREATE INDEX IF NOT EXISTS idx_daily_scores_date_score
+  ON daily_scores(date_key, score);

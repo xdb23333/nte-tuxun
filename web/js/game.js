@@ -10,6 +10,8 @@ import { initSubmitModal } from './submit-modal.js';
 import {
   DIFFICULTY_META,
   MAX_ROUND_SCORE,
+  aggregateContributorLeaderboard,
+  buildBilibiliEmojiShareText,
   buildChallengeUrl,
   buildShareText,
   computeExplorationStats,
@@ -33,6 +35,7 @@ import {
 const BEST_STORAGE_KEY = 'nte_tuxun_best_v1';
 const PROGRESS_STORAGE_KEY = 'nte_tuxun_progress_v1';
 const DAILY_STORAGE_KEY = 'nte_tuxun_daily_v1';
+const TIPS_STORAGE_KEY = 'nte_tuxun_tips_seen_v1';
 const DEFAULT_CITY_ID = 'hethereau';
 const DESIRED_ROUNDS = 5;
 const TIMED_SECONDS = 60;
@@ -51,7 +54,11 @@ const COMPASS_MARKS = [
 const dom = {
   panoCanvas: document.getElementById('panoCanvas'),
   panoLoading: document.getElementById('panoLoading'),
+  panoSpinner: document.getElementById('panoSpinner'),
   panoLoadingText: document.getElementById('panoLoadingText'),
+  btnRetryPano: document.getElementById('btnRetryPano'),
+  firstRunTipsBanner: document.getElementById('firstRunTipsBanner'),
+  btnCloseFirstTips: document.getElementById('btnCloseFirstTips'),
   compassWrap: document.getElementById('compassWrap'),
   compassTrack: document.getElementById('compassTrack'),
   compassDeg: document.getElementById('compassDeg'),
@@ -100,8 +107,17 @@ const dom = {
   dailyDateSubtitle: document.getElementById('dailyDateSubtitle'),
   dailyStatusBadge: document.getElementById('dailyStatusBadge'),
   linkLocalEditor: document.getElementById('linkLocalEditor'),
+  btnOpenCredits: document.getElementById('btnOpenCredits'),
+  icpFooterBar: document.getElementById('icpFooterBar'),
   btnOpenPackBuilder: document.getElementById('btnOpenPackBuilder'),
   btnOpenContribute: document.getElementById('btnOpenContribute'),
+  contribCreditsSummary: document.getElementById('contribCreditsSummary'),
+  btnOpenCreditsFromSubmit: document.getElementById('btnOpenCreditsFromSubmit'),
+  creditsOverlay: document.getElementById('creditsOverlay'),
+  btnCloseCredits: document.getElementById('btnCloseCredits'),
+  creditsFounderCard: document.getElementById('creditsFounderCard'),
+  creditsList: document.getElementById('creditsList'),
+  btnCreditsToSubmit: document.getElementById('btnCreditsToSubmit'),
   roundResultOverlay: document.getElementById('roundResultOverlay'),
   resultMapCanvas: document.getElementById('resultMapCanvas'),
   resRoundBadge: document.getElementById('resRoundBadge'),
@@ -123,6 +139,7 @@ const dom = {
   sumGradeLabel: document.getElementById('sumGradeLabel'),
   sumScoreLine: document.getElementById('sumScoreLine'),
   sumBestNotice: document.getElementById('sumBestNotice'),
+  sumDailyGlobalNotice: document.getElementById('sumDailyGlobalNotice'),
   sumChallengeResult: document.getElementById('sumChallengeResult'),
   sumRoundList: document.getElementById('sumRoundList'),
   btnCopyShare: document.getElementById('btnCopyShare'),
@@ -167,6 +184,11 @@ const app = {
   activeCity: null,
   mapMeta: null,
   allSpots: [],
+  siteConfig: {},
+  dailyTodayStats: null,
+  lastDailyGlobalStats: null,
+  firstTipsTimer: null,
+  currentRoundHeadingDeg: 0,
   playedIds: new Set(),
   difficulty: 'regular',
   timedMode: false,
@@ -326,13 +348,215 @@ function writeDailyRecord(dateKey, score, maxScore, gradeInfo) {
   }
 }
 
-function setPanoLoading(visible, text = '正在前往海特洛街区…') {
+function setPanoLoading(visible, text = '正在前往海特洛街区…', options = {}) {
   if (!dom.panoLoading) return;
+  const isError = Boolean(options && options.isError);
   if (visible) {
     if (dom.panoLoadingText) dom.panoLoadingText.textContent = text;
+    if (dom.panoSpinner) dom.panoSpinner.classList.toggle('hidden', isError);
+    if (dom.btnRetryPano) dom.btnRetryPano.classList.toggle('hidden', !isError);
+    dom.panoLoading.classList.toggle('is-error', isError);
     dom.panoLoading.classList.remove('hidden');
   } else {
+    dom.panoLoading.classList.remove('is-error');
+    if (dom.panoSpinner) dom.panoSpinner.classList.remove('hidden');
+    if (dom.btnRetryPano) dom.btnRetryPano.classList.add('hidden');
     dom.panoLoading.classList.add('hidden');
+  }
+}
+
+function hideFirstRunTips() {
+  clearTimeout(app.firstTipsTimer);
+  if (dom.firstRunTipsBanner) dom.firstRunTipsBanner.classList.add('hidden');
+}
+
+function maybeShowFirstRunTips() {
+  if (!dom.firstRunTipsBanner) return;
+  try {
+    if (localStorage.getItem(TIPS_STORAGE_KEY) === '1') return;
+    localStorage.setItem(TIPS_STORAGE_KEY, '1');
+  } catch (_) {
+    // ignore storage errors
+  }
+  dom.firstRunTipsBanner.classList.remove('hidden');
+  clearTimeout(app.firstTipsTimer);
+  app.firstTipsTimer = setTimeout(() => {
+    hideFirstRunTips();
+  }, 7500);
+}
+
+function getApiBase() {
+  const fromSite = String((app.siteConfig && app.siteConfig.submitApiBase) || '').trim();
+  if (fromSite) return fromSite.replace(/\/+$/, '');
+  const cfg = submitModal && typeof submitModal.getConfig === 'function' ? submitModal.getConfig() : {};
+  return String(cfg.submitApiBase || '').trim().replace(/\/+$/, '');
+}
+
+function renderIcpFooter() {
+  if (!dom.icpFooterBar) return;
+  const cfg = app.siteConfig || {};
+  const icp = String(cfg.icpNumber || '').trim();
+  const icpUrl = String(cfg.icpUrl || 'https://beian.miit.gov.cn/').trim();
+  const police = String(cfg.policeIcp || '').trim();
+  const policeUrl = String(cfg.policeIcpUrl || '').trim();
+
+  if (!icp && !police) {
+    dom.icpFooterBar.classList.add('hidden');
+    dom.icpFooterBar.innerHTML = '';
+    return;
+  }
+
+  const parts = [];
+  if (icp) {
+    const safeUrl = icpUrl.startsWith('https://') ? icpUrl : 'https://beian.miit.gov.cn/';
+    parts.push(
+      `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(icp)}</a>`,
+    );
+  }
+  if (police) {
+    if (policeUrl && policeUrl.startsWith('https://')) {
+      parts.push(
+        `<a href="${escapeHtml(policeUrl)}" target="_blank" rel="noopener noreferrer">🛡️ ${escapeHtml(police)}</a>`,
+      );
+    } else {
+      parts.push(`<span>🛡️ ${escapeHtml(police)}</span>`);
+    }
+  }
+  dom.icpFooterBar.innerHTML = parts.join('');
+  dom.icpFooterBar.classList.remove('hidden');
+}
+
+function renderCreditsBoard() {
+  const board = aggregateContributorLeaderboard(app.allSpots);
+
+  if (dom.contribCreditsSummary) {
+    if (board.contributors.length > 0) {
+      dom.contribCreditsSummary.textContent = `🏆 已有 ${board.contributors.length} 位海特洛街景摄影师上榜（共贡献 ${board.communitySpotCount} 题）！投稿录用即自动署名上榜并挂出你的 B站 主页`;
+    } else {
+      dom.contribCreditsSummary.textContent =
+        '🏆 社区摄影师 1 号沙发虚位以待！投稿录用后每道题都会署名，还会自动登上鸣谢榜并挂出你的 B站 主页！';
+    }
+  }
+
+  if (dom.creditsFounderCard) {
+    dom.creditsFounderCard.innerHTML = `
+      <div>
+        <div class="credits-founder-title">🎬 创世街溜子 · 项目发起人</div>
+        <div class="credits-founder-sub">全程实拍采集海特洛市初始 360° 全景题库与地图校准</div>
+      </div>
+      <span class="credits-founder-count">已手拍 ${board.founderSpotCount} 处街景</span>
+    `;
+  }
+
+  if (!dom.creditsList) return;
+  dom.creditsList.innerHTML = '';
+
+  if (board.contributors.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'credits-empty';
+    empty.innerHTML = `
+      <strong>✨ 社区摄影师 1 号席位虚位以待！</strong>
+      成为第一位投稿录用的高配画质大佬，永久锁定「社区 1 号摄影师」席位，
+      支持挂载你的 B站 / GitHub 主页给全网异环玩家引流～
+    `;
+    dom.creditsList.appendChild(empty);
+    return;
+  }
+
+  for (const c of board.contributors) {
+    const row = document.createElement('div');
+    row.className = 'credits-row';
+    const rankCls = c.rank === 1 ? 'top1' : c.rank === 2 ? 'top2' : c.rank === 3 ? 'top3' : '';
+    const rankTxt = c.rank === 1 ? '🥇' : c.rank === 2 ? '🥈' : c.rank === 3 ? '🥉' : `#${c.rank}`;
+    const detailParts = [];
+    if (c.originalCount > 0) detailParts.push(`原创 ${c.originalCount} 题`);
+    if (c.remakeCount > 0) detailParts.push(`画质重拍 ${c.remakeCount} 题`);
+    if (c.qualityBadge) detailParts.push(c.qualityBadge);
+    const linkHtml = c.authorUrl
+      ? `<a class="credits-link" href="${escapeHtml(c.authorUrl)}" target="_blank" rel="noopener noreferrer">主页 ↗</a>`
+      : '';
+    row.innerHTML = `
+      <div class="credits-row-left">
+        <div class="credits-rank ${rankCls}">${rankTxt}</div>
+        <div>
+          <div class="credits-name-line">
+            <span class="credits-name">${escapeHtml(c.name)}</span>
+            ${linkHtml}
+          </div>
+          <div class="credits-meta">${escapeHtml(c.titleBadge)} · ${escapeHtml(detailParts.join(' · '))}</div>
+        </div>
+      </div>
+      <span class="credits-count-pill">共 ${c.totalCount} 题</span>
+    `;
+    dom.creditsList.appendChild(row);
+  }
+}
+
+function openCreditsModal() {
+  renderCreditsBoard();
+  if (dom.creditsOverlay) dom.creditsOverlay.classList.remove('hidden');
+}
+
+function closeCreditsModal() {
+  if (dom.creditsOverlay) dom.creditsOverlay.classList.add('hidden');
+}
+
+async function fetchTodayDailyStatsPreview() {
+  const apiBase = getApiBase();
+  if (!apiBase) return;
+  const todayKey = getChinaDateKey();
+  try {
+    const res = await fetch(`${apiBase}/v1/daily/stats?date=${encodeURIComponent(todayKey)}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.ok && Number(data.totalPlayers) > 0) {
+      app.dailyTodayStats = data;
+      refreshStartStats();
+    }
+  } catch (_) {
+    // non-fatal background stats fetch
+  }
+}
+
+function renderDailyGlobalNotice(stats, isReplay = false) {
+  if (!dom.sumDailyGlobalNotice) return;
+  if (!stats || !Number.isFinite(Number(stats.totalPlayers)) || Number(stats.totalPlayers) <= 0) {
+    dom.sumDailyGlobalNotice.classList.add('hidden');
+    return;
+  }
+  const total = Number(stats.totalPlayers);
+  const avg = Number(stats.avgScore) || 0;
+  const beat = Number(stats.beatPercent);
+  let msg = '';
+  if (total <= 1) {
+    msg = '🏆 你是今天全网第 1 位完成每日一考交卷的先锋街溜子！快把战绩甩去 B站 评论区等人来挑战～';
+  } else {
+    const prefix = isReplay ? '📊 按你的今日官方首通分计：' : '🔥 ';
+    msg = `${prefix}今日全网已有 ${total} 位街溜子交卷（均分 ${avg}），你击败了 ${beat}% 的玩家！`;
+  }
+  dom.sumDailyGlobalNotice.textContent = msg;
+  dom.sumDailyGlobalNotice.classList.remove('hidden');
+}
+
+async function submitAndShowDailyGlobalStats(dateKey, score, maxScore, isReplay) {
+  const apiBase = getApiBase();
+  if (!apiBase || !dom.sumDailyGlobalNotice) return;
+  try {
+    const res = await fetch(`${apiBase}/v1/daily/score`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dateKey, score, maxScore }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !data.ok) return;
+    app.lastDailyGlobalStats = data;
+    app.dailyTodayStats = data;
+    if (app.phase === 'summary' && app.activeDailyDateKey === dateKey) {
+      renderDailyGlobalNotice(data, Boolean(isReplay || data.alreadyRecorded));
+    }
+  } catch (_) {
+    // graceful offline fallback
   }
 }
 
@@ -484,6 +708,9 @@ function setPhase(phase) {
   dom.startOverlay.classList.toggle('hidden', phase !== 'start');
   dom.roundResultOverlay.classList.toggle('hidden', phase !== 'round-result');
   dom.summaryOverlay.classList.toggle('hidden', phase !== 'summary');
+  if (phase !== 'playing') {
+    hideFirstRunTips();
+  }
   const inPlay = phase === 'playing';
   dom.compassWrap.classList.toggle('hidden', !inPlay);
   dom.playingHud.classList.toggle('hidden', !inPlay);
@@ -634,9 +861,15 @@ function refreshStartStats() {
     const dailyRounds = Math.min(DESIRED_ROUNDS, dailyPoolLen);
     dom.btnStartDaily.disabled = dailyPoolLen === 0;
     if (dom.dailyDateSubtitle) {
+      const todayCount =
+        app.dailyTodayStats &&
+        app.dailyTodayStats.dateKey === todayKey &&
+        Number(app.dailyTodayStats.totalPlayers) > 0
+          ? ` · 今日已有 ${app.dailyTodayStats.totalPlayers} 人交卷`
+          : '';
       dom.dailyDateSubtitle.textContent =
         dailyPoolLen > 0
-          ? `${todayKey} · 全网同卷 ${dailyRounds} 题（不含整人 · 00:00 刷新）`
+          ? `${todayKey} · 全网同卷 ${dailyRounds} 题（不含整人${todayCount}）`
           : '题库加载中...';
     }
     if (dom.dailyStatusBadge) {
@@ -744,6 +977,46 @@ async function startDailyChallenge() {
   await beginRound(0);
 }
 
+async function loadCurrentRoundPanorama(index, token, { forceReload = false } = {}) {
+  const spot = app.rounds[index];
+  if (!spot) return;
+  setPanoLoading(true, `正在前往海特洛第 ${index + 1} / ${app.rounds.length} 街区…`);
+  try {
+    const loadRes = await app.panoViewer.loadPanorama(`./${spot.image}`, {
+      northOffsetDeg: Number(spot.northOffsetDeg) || 0,
+      minPitchDeg: Number.isFinite(spot.minPitchDeg) ? spot.minPitchDeg : -21,
+      maxPitchDeg: Number.isFinite(spot.maxPitchDeg) ? spot.maxPitchDeg : 21,
+      initialHeadingDeg: app.currentRoundHeadingDeg,
+      retries: 2,
+      forceReload,
+      onRetry: (attempt, maxRetries) => {
+        if (token === app.roundToken && app.phase === 'playing') {
+          setPanoLoading(true, `网络偶发抖动，正在自动重试 (${attempt}/${maxRetries})…`);
+        }
+      },
+    });
+    if (loadRes && loadRes.superseded) return;
+  } catch (_) {
+    if (token !== app.roundToken || app.phase !== 'playing') return;
+    setPanoLoading(true, '全景图加载超时或网络波动，进度已保留', { isError: true });
+    showToast('网络开小差了，点击中间的「重试」按钮即可重新加载');
+    return;
+  }
+
+  if (token !== app.roundToken || app.phase !== 'playing') return;
+  setPanoLoading(false);
+  if (index === 0) maybeShowFirstRunTips();
+  preloadSpotPanorama(app.rounds[index + 1]);
+  if (app.rounds[index + 2]) {
+    setTimeout(() => {
+      if (token === app.roundToken && app.phase === 'playing') {
+        preloadSpotPanorama(app.rounds[index + 2]);
+      }
+    }, 350);
+  }
+  startTimer();
+}
+
 async function beginRound(index) {
   const token = ++app.roundToken;
   app.currentIndex = index;
@@ -772,35 +1045,11 @@ async function beginRound(index) {
   app.playMap.resize(false);
   app.playMap.resetFocus();
 
-  setPanoLoading(true, `正在前往海特洛第 ${index + 1} / ${app.rounds.length} 街区…`);
-  try {
-    const initialHeadingDeg = app.activeDailyDateKey
-      ? getDailyInitialHeadingDeg(app.activeDailyDateKey, spot.id)
-      : Math.random() * 360;
-    const loadRes = await app.panoViewer.loadPanorama(`./${spot.image}`, {
-      northOffsetDeg: Number(spot.northOffsetDeg) || 0,
-      minPitchDeg: Number.isFinite(spot.minPitchDeg) ? spot.minPitchDeg : -21,
-      maxPitchDeg: Number.isFinite(spot.maxPitchDeg) ? spot.maxPitchDeg : 21,
-      initialHeadingDeg,
-    });
-    if (loadRes && loadRes.superseded) return;
-  } catch (err) {
-    if (token !== app.roundToken || app.phase !== 'playing') return;
-    setPanoLoading(false);
-    showToast(err.message || '全景图加载失败');
-  }
+  app.currentRoundHeadingDeg = app.activeDailyDateKey
+    ? getDailyInitialHeadingDeg(app.activeDailyDateKey, spot.id)
+    : Math.random() * 360;
 
-  if (token !== app.roundToken || app.phase !== 'playing') return;
-  setPanoLoading(false);
-  preloadSpotPanorama(app.rounds[index + 1]);
-  if (app.rounds[index + 2]) {
-    setTimeout(() => {
-      if (token === app.roundToken && app.phase === 'playing') {
-        preloadSpotPanorama(app.rounds[index + 2]);
-      }
-    }, 350);
-  }
-  startTimer();
+  await loadCurrentRoundPanorama(index, token, { forceReload: false });
 }
 
 function submitCurrentRound(fromTimeout = false) {
@@ -942,11 +1191,17 @@ function showFinalSummary() {
   dom.sumGradeLabel.textContent = gradeInfo.label;
   dom.sumScoreLine.textContent = `总分 ${totalScore} / ${maxTotal}（${runLabel} · ${app.rounds.length} 轮）`;
 
+  app.lastDailyGlobalStats = null;
+  if (dom.sumDailyGlobalNotice) {
+    dom.sumDailyGlobalNotice.classList.add('hidden');
+    dom.sumDailyGlobalNotice.textContent = '';
+  }
+
   if (app.activeDailyDateKey) {
     const { isFirstRun, record } = writeDailyRecord(app.activeDailyDateKey, totalScore, maxTotal, gradeInfo);
     if (isFirstRun) {
       dom.sumBestNotice.className = 'notice-banner success';
-      dom.sumBestNotice.textContent = `📅 已锁定 ${app.activeDailyDateKey} 每日一考首通成绩（${totalScore} 分 · ${gradeInfo.grade}）！快存长图发 B 站评论区打卡吧～`;
+      dom.sumBestNotice.textContent = `📅 已锁定 ${app.activeDailyDateKey} 每日一考首通成绩（${totalScore} 分 · ${gradeInfo.grade}）！快复制无剧透战绩发 B 站评论区打卡吧～`;
       dom.sumBestNotice.classList.remove('hidden');
     } else if (record) {
       dom.sumBestNotice.className = 'notice-banner';
@@ -955,6 +1210,7 @@ function showFinalSummary() {
     } else {
       dom.sumBestNotice.classList.add('hidden');
     }
+    submitAndShowDailyGlobalStats(app.activeDailyDateKey, totalScore, maxTotal, !isFirstRun);
   } else {
     const prevBest = !app.activeChallenge ? readBestScore(maxTotal, app.difficulty) : null;
     const isNewBest = !app.activeChallenge && (!prevBest || totalScore > prevBest.score);
@@ -1062,16 +1318,22 @@ async function copyShareSummary() {
   const maxTotal = app.rounds.length * MAX_ROUND_SCORE;
   const gradeInfo = computeGrade(totalScore, maxTotal);
   const diffInfo = DIFFICULTY_META[app.difficulty] || DIFFICULTY_META.regular;
-  const modeLabel = app.activeChallenge ? '同题挑战' : app.difficulty === 'regular' ? '' : diffInfo.label;
-  const challengeUrl = getCurrentRunChallengeUrl();
+  const modeLabel = app.activeChallenge ? '同题挑战' : diffInfo.label;
   const dailyLabel = app.activeDailyDateKey
-    ? `${app.activeDailyDateKey}${app.activeDailyAttemptNo === 1 ? ' 首通' : ` 第${app.activeDailyAttemptNo}次复盘`}`
+    ? `${app.activeDailyDateKey}${app.activeDailyAttemptNo === 1 ? '' : ` 第${app.activeDailyAttemptNo}次复盘`}`
     : '';
-  const text = buildShareText(app.results, totalScore, maxTotal, gradeInfo, modeLabel, {
-    challengeUrl,
+  const cleanOrigin =
+    window.location.protocol.startsWith('http') &&
+    window.location.hostname !== '127.0.0.1' &&
+    window.location.hostname !== 'localhost'
+      ? `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`.replace(/\/$/, '')
+      : 'https://tuxun.ntetools.top';
+  const text = buildBilibiliEmojiShareText(app.results, totalScore, maxTotal, gradeInfo, modeLabel, {
     dailyDateKey: dailyLabel,
+    dailyStats: app.activeDailyDateKey ? app.lastDailyGlobalStats : null,
+    siteUrl: cleanOrigin,
   });
-  await copyToClipboard(text, '战绩与同题 PK 链接已复制，快去 B 站评论区晒分吧！');
+  await copyToClipboard(text, '无剧透 B 站 Emoji 战绩已复制！快去评论区发战绩打卡吧～');
 }
 
 async function copyCurrentChallengeLink() {
@@ -1184,6 +1446,7 @@ function closePackBuilder() {
 let submitModal = null;
 
 function openContributeModal(targetSpot = null) {
+  renderCreditsBoard();
   if (submitModal) {
     submitModal.open(targetSpot || null);
   }
@@ -1461,6 +1724,38 @@ function bindUI() {
   if (dom.btnOpenContribute) {
     dom.btnOpenContribute.addEventListener('click', () => openContributeModal(null));
   }
+  if (dom.btnOpenCredits) {
+    dom.btnOpenCredits.addEventListener('click', () => openCreditsModal());
+  }
+  if (dom.btnOpenCreditsFromSubmit) {
+    dom.btnOpenCreditsFromSubmit.addEventListener('click', () => {
+      closeContributeModal();
+      openCreditsModal();
+    });
+  }
+  if (dom.btnCloseCredits) {
+    dom.btnCloseCredits.addEventListener('click', () => closeCreditsModal());
+  }
+  if (dom.creditsOverlay) {
+    dom.creditsOverlay.addEventListener('click', (e) => {
+      if (e.target === dom.creditsOverlay) closeCreditsModal();
+    });
+  }
+  if (dom.btnCreditsToSubmit) {
+    dom.btnCreditsToSubmit.addEventListener('click', () => {
+      closeCreditsModal();
+      openContributeModal(null);
+    });
+  }
+  if (dom.btnCloseFirstTips) {
+    dom.btnCloseFirstTips.addEventListener('click', () => hideFirstRunTips());
+  }
+  if (dom.btnRetryPano) {
+    dom.btnRetryPano.addEventListener('click', () => {
+      if (app.phase !== 'playing') return;
+      loadCurrentRoundPanorama(app.currentIndex, app.roundToken, { forceReload: true });
+    });
+  }
   if (dom.btnClaimRemake) {
     dom.btnClaimRemake.addEventListener('click', () => {
       const lastRecord = app.results[app.results.length - 1];
@@ -1603,14 +1898,24 @@ async function boot() {
     app.resultMap = new HethereauMapCanvas(dom.resultMapCanvas, { interactive: false });
     app.summaryMap = new HethereauMapCanvas(dom.summaryMapCanvas, { interactive: false });
 
-    // Parallelize city config with default Hethereau meta & spots to eliminate serial startup waterfall
+    // Parallelize city config, site config, and default Hethereau meta & spots
     const defaultMetaUrl = './assets/map/map_meta.json';
     const defaultSpotsUrl = './data/spots.json';
-    const [cityConfig, defaultMetaRes, defaultSpotsRes] = await Promise.all([
+    const [cityConfig, defaultMetaRes, defaultSpotsRes, siteConfigRes] = await Promise.all([
       loadActiveCityConfig(),
       fetch(defaultMetaUrl),
       fetch(defaultSpotsUrl),
+      fetch('./data/config.json').catch(() => null),
     ]);
+    if (siteConfigRes && siteConfigRes.ok) {
+      try {
+        app.siteConfig = await siteConfigRes.json();
+      } catch (_) {
+        app.siteConfig = {};
+      }
+    }
+    renderIcpFooter();
+    fetchTodayDailyStatsPreview();
     const { cities, activeCity } = cityConfig;
     app.cities = cities;
     app.activeCity = activeCity;
@@ -1647,6 +1952,7 @@ async function boot() {
 
     // Unlock start screen immediately once spots & meta are ready (do not block on map decode)
     refreshStartStats();
+    renderCreditsBoard();
 
     // Load shared map image once in background for all 3 canvases, then gently warm likely first panorama
     const mapUrl = `./${app.mapMeta.image}`;

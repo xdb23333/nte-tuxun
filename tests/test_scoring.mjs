@@ -291,3 +291,52 @@ test('getChinaDateKey uses UTC+8 boundary and sampleDailySpots is deterministic 
   );
   assert.match(shareDaily, /每日一考 2026-12-29/);
 });
+
+test('aggregateContributorLeaderboard merges contributors, counts remakes, and sanitizes URLs', async () => {
+  const { aggregateContributorLeaderboard } = await import('../web/js/scoring.js');
+  const spots = [
+    { id: 's1', title: '官方初始点位' },
+    { id: 's2', title: '老玩家投稿', discoveredBy: '海特洛小王', capturedBy: '海特洛小王', qualityTier: 'hd', authorUrl: 'https://space.bilibili.com/111' },
+    { id: 's3', title: '重拍升级点位', discoveredBy: '海特洛小王', capturedBy: '4K大佬', qualityTier: '4k', authorUrl: 'https://space.bilibili.com/222' },
+    { id: 's4', title: '恶意链接点位', discoveredBy: '路人甲', authorUrl: 'javascript:alert(1)' },
+  ];
+  const board = aggregateContributorLeaderboard(spots);
+  assert.equal(board.totalSpots, 4);
+  assert.equal(board.founderSpotCount, 1);
+  assert.equal(board.communitySpotCount, 3);
+  assert.equal(board.contributors.length, 3);
+  assert.equal(board.contributors[0].name, '海特洛小王');
+  assert.equal(board.contributors[0].originalCount, 2);
+  assert.equal(board.contributors[0].authorUrl, 'https://space.bilibili.com/111');
+  const remakeAuthor = board.contributors.find((c) => c.name === '4K大佬');
+  assert.equal(remakeAuthor.remakeCount, 1);
+  assert.equal(remakeAuthor.bestQualityTier, '4k');
+  const badUrlAuthor = board.contributors.find((c) => c.name === '路人甲');
+  assert.equal(badUrlAuthor.authorUrl, null);
+});
+
+test('buildBilibiliEmojiShareText outputs spoiler-free emoji blocks and daily percentile', async () => {
+  const { buildBilibiliEmojiShareText } = await import('../web/js/scoring.js');
+  const txt = buildBilibiliEmojiShareText(
+    [
+      { spot: { title: '绝密点位A' }, score: 5000, timedOut: false },
+      { spot: { title: '绝密点位B' }, score: 4200, timedOut: false },
+      { spot: { title: '绝密点位C' }, score: 3100, timedOut: false },
+      { spot: { title: '绝密点位D' }, score: 1500, timedOut: false },
+      { spot: { title: '绝密点位E' }, score: 0, timedOut: true },
+    ],
+    13800,
+    25000,
+    { grade: 'B', label: '海特洛常客' },
+    '常规混抽',
+    {
+      dailyDateKey: '2027-01-02',
+      dailyStats: { totalPlayers: 128, avgScore: 12100, beatPercent: 68.5 },
+      siteUrl: 'https://tuxun.ntetools.top',
+    },
+  );
+  assert.ok(txt.includes('🟩🟦🟨🟧⬛'));
+  assert.ok(txt.includes('击败了 68.5%'));
+  assert.ok(txt.includes('tuxun.ntetools.top'));
+  assert.ok(!txt.includes('绝密点位A'));
+});

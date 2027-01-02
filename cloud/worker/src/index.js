@@ -764,6 +764,166 @@ async function handleAdminFeedbackDelete(request, env, spotId, corsHeaders) {
   return jsonResp({ ok: true, clearedSpotId: spotId }, 200, corsHeaders);
 }
 
+const SAFE_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isReasonableDailyDateKey(dateKey, nowMs = Date.now()) {
+  if (!SAFE_DATE_KEY_RE.test(dateKey)) return false;
+  const parsed = Date.parse(`${dateKey}T00:00:00+08:00`);
+  if (!Number.isFinite(parsed)) return false;
+  const diffDays = Math.abs(nowMs - parsed) / 86400000;
+  return diffDays <= 2.5;
+}
+
+export function validateDailyScorePayload(payload, nowMs = Date.now()) {
+  const errors = [];
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { ok: false, errors: ["请求体必须是 JSON 对象"] };
+  }
+  const dateKey = String(payload.dateKey || "").trim();
+  if (!isReasonableDailyDateKey(dateKey, nowMs)) {
+    errors.push("dateKey 不合法或超出当日有效范围");
+  }
+  const maxScore = Math.round(Number(payload.maxScore ?? 25000));
+  if (!Number.isFinite(maxScore) || maxScore < 5000 || maxScore > 50000) {
+    errors.push("maxScore 超出合法范围");
+  }
+  const score = Math.round(Number(payload.score));
+  if (!Number.isFinite(score) || score < 0 || score > maxScore) {
+    errors.push("score 超出合法范围");
+  }
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+  return { ok: true, clean: { dateKey, score, maxScore } };
+}
+
+async function queryDailyStats(env, dateKey, targetScore = null, selfIncluded = false) {
+  const hasScore = Number.isFinite(targetScore);
+  const row = hasScore
+    ? await env.DB.prepare(
+        `SELECT COUNT(*) AS total, AVG(score) AS avg_score,
+                SUM(CASE WHEN score < ? THEN 1 ELSE 0 END) AS below_cnt,
+                SUM(CASE WHEN score = ? THEN 1 ELSE 0 END) AS equal_cnt
+         FROM daily_scores WHERE date_key = ?`,
+      )
+        .bind(targetScore, targetScore, dateKey)
+        .first()
+    : await env.DB.prepare(
+        `SELECT COUNT(*) AS total, AVG(score) AS avg_score
+         FROM daily_scores WHERE date_key = ?`,
+      )
+        .bind(dateKey)
+        .first();
+
+  const totalPlayers = Number(row && row.total) || 0;
+  const avgScore = totalPlayers > 0 ? Math.round(Number(row.avg_score) || 0) : 0;
+  let beatPercent = null;
+  if (hasScore && totalPlayers > 0) {
+    const belowCnt = Number(row.below_cnt) || 0;
+    const equalCnt = Number(row.equal_cnt) || 0;
+    if (selfIncluded) {
+      if (totalPlayers <= 1) {
+        beatPercent = 100;
+      } else {
+        const otherPlayers = totalPlayers - 1;
+        const tiedOthers = Math.max(0, equalCnt - 1);
+        beatPercent = Math.round(((belowCnt + tiedOthers * 0.5) / otherPlayers) * 1000) / 10;
+      }
+    } else {
+      beatPercent = Math.round(((belowCnt + equalCnt * 0.5) / totalPlayers) * 1000) / 10;
+    }
+    beatPercent = Math.max(0, Math.min(100, beatPercent));
+  }
+  return { dateKey, totalPlayers, avgScore, beatPercent };
+}
+
+async function handlePostDailyScore(request, env, corsHeaders) {
+  if (!isOriginAllowed(request, env)) {
+    return jsonResp({ ok: false, error: "当前来源未在允许白名单内" }, 403, corsHeaders);
+  }
+  let bodyText;
+  try {
+    bodyText = await request.text();
+  } catch (_) {
+    return jsonResp({ ok: false, error: "读取成绩数据失败" }, 400, corsHeaders);
+  }
+  if (bodyText.length > 2048) {
+    return jsonResp({ ok: false, error: "请求体过大" }, 413, corsHeaders);
+  }
+  let payload;
+  try {
+    payload = JSON.parse(bodyText);
+  } catch (_) {
+    return jsonResp({ ok: false, error: "请求体不是合法 JSON" }, 400, corsHeaders);
+  }
+
+  const check = validateDailyScorePayload(payload);
+  if (!check.ok) {
+    return jsonResp({ ok: false, error: check.errors[0], errors: check.errors }, 400, corsHeaders);
+  }
+
+  const clientIp =
+    request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For") ||
+    "unknown";
+  const ipSalt = String((env && env.IP_SALT) || "nte-tuxun-default-salt");
+  const ipHash = (await sha256Hex(`${ipSalt}:daily:${clientIp}`)).slice(0, 32);
+  const nowTs = Math.floor(Date.now() / 1000);
+  const createdAt = new Date().toISOString();
+
+  const existing = await env.DB.prepare(
+    "SELECT score FROM daily_scores WHERE date_key = ? AND ip_hash = ?",
+  )
+    .bind(check.clean.dateKey, ipHash)
+    .first();
+
+  let alreadyRecorded = false;
+  let officialScore = check.clean.score;
+  if (existing && Number.isFinite(Number(existing.score))) {
+    alreadyRecorded = true;
+    officialScore = Number(existing.score);
+  } else {
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO daily_scores (date_key, ip_hash, score, max_score, created_at, created_ts)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        check.clean.dateKey,
+        ipHash,
+        check.clean.score,
+        check.clean.maxScore,
+        createdAt,
+        nowTs,
+      )
+      .run();
+  }
+
+  const stats = await queryDailyStats(env, check.clean.dateKey, officialScore, true);
+  return jsonResp(
+    {
+      ok: true,
+      alreadyRecorded,
+      officialScore,
+      ...stats,
+    },
+    alreadyRecorded ? 200 : 201,
+    corsHeaders,
+  );
+}
+
+async function handleGetDailyStats(request, env, corsHeaders) {
+  const url = new URL(request.url);
+  const dateKey = String(url.searchParams.get("date") || "").trim();
+  if (!SAFE_DATE_KEY_RE.test(dateKey)) {
+    return jsonResp({ ok: false, error: "缺少合法的 date 参数 (YYYY-MM-DD)" }, 400, corsHeaders);
+  }
+  const rawScore = url.searchParams.get("score");
+  const parsedScore = rawScore !== null && rawScore !== "" ? Math.round(Number(rawScore)) : null;
+  const targetScore = Number.isFinite(parsedScore) && parsedScore >= 0 ? parsedScore : null;
+  const stats = await queryDailyStats(env, dateKey, targetScore, false);
+  return jsonResp({ ok: true, ...stats }, 200, corsHeaders);
+}
+
 export default {
   async fetch(request, env) {
     const corsHeaders = buildCorsHeaders(request, env);
@@ -789,6 +949,14 @@ export default {
 
       if (request.method === "POST" && path === "/v1/feedback") {
         return await handlePostFeedback(request, env, corsHeaders);
+      }
+
+      if (request.method === "POST" && path === "/v1/daily/score") {
+        return await handlePostDailyScore(request, env, corsHeaders);
+      }
+
+      if (request.method === "GET" && path === "/v1/daily/stats") {
+        return await handleGetDailyStats(request, env, corsHeaders);
       }
 
       if (request.method === "GET" && path === "/v1/admin/submissions") {

@@ -344,6 +344,171 @@ export function buildShareText(
   return lines.join('\n');
 }
 
+/**
+ * 将单轮分数映射为无剧透 Emoji 色块（适合发 B 站评论区打卡）。
+ */
+export function scoreToEmojiBlock(score, timedOut = false) {
+  if (timedOut || !Number.isFinite(score) || score <= 0) return '⬛';
+  if (score >= 4800) return '🟩';
+  if (score >= 3800) return '🟦';
+  if (score >= 2500) return '🟨';
+  if (score >= 1000) return '🟧';
+  return '🟥';
+}
+
+/**
+ * 生成适合发 B 站评论区 / 群聊的「无剧透 Emoji 战绩块」（不暴露具体地名）。
+ */
+export function buildBilibiliEmojiShareText(
+  results,
+  totalScore,
+  maxTotalScore,
+  gradeInfo,
+  modeLabel = '',
+  options = {},
+) {
+  const dailyDateKey =
+    options && typeof options.dailyDateKey === 'string' && options.dailyDateKey.trim()
+      ? options.dailyDateKey.trim()
+      : '';
+  const tag = dailyDateKey
+    ? `${dailyDateKey} 每日一考`
+    : modeLabel || '360° 挑战';
+  const list = Array.isArray(results) ? results : [];
+  const blocks = list.map((r) => scoreToEmojiBlock(r.score, Boolean(r.timedOut))).join('');
+  const scoreList = list.map((r) => (r.timedOut ? '0' : String(r.score))).join(' / ');
+  const lines = [
+    `#异环街溜子之战# ${tag} ${totalScore}/${maxTotalScore}（${gradeInfo.grade} · ${gradeInfo.label}）`,
+    `${blocks}（单轮：${scoreList}）`,
+  ];
+  const dailyStats = options && options.dailyStats;
+  if (
+    dailyStats &&
+    Number(dailyStats.totalPlayers) >= 2 &&
+    Number.isFinite(Number(dailyStats.beatPercent))
+  ) {
+    lines.push(
+      `🔥 今日全网 ${dailyStats.totalPlayers} 人交卷（均分 ${dailyStats.avgScore}），击败了 ${dailyStats.beatPercent}% 的海特洛街溜子！`,
+    );
+  }
+  if (options && typeof options.siteUrl === 'string' && options.siteUrl.trim()) {
+    lines.push(`🧭 来测测你是活地图还是路痴 👉 ${options.siteUrl.trim()}`);
+  }
+  return lines.join('\n');
+}
+
+const QUALITY_RANK = { standard: 1, hd: 2, '4k': 3 };
+
+function getContributorTitleBadge(totalCount) {
+  if (totalCount >= 10) return '👑 首席街溜子摄影师';
+  if (totalCount >= 5) return '🌟 资深海特洛摄影师';
+  if (totalCount >= 2) return '📸 海特洛街景摄影师';
+  return '✨ 海特洛街景先锋';
+}
+
+/**
+ * 从 spots.json 自动聚合社区摄影师鸣谢榜（零手动维护，合并同名作者并校验主页 URL）。
+ */
+export function aggregateContributorLeaderboard(spots) {
+  const list = Array.isArray(spots) ? spots : [];
+  let founderSpotCount = 0;
+  let communitySpotCount = 0;
+  const byKey = new Map();
+
+  const touch = (rawName, qualityTier, rawUrl) => {
+    const cleanName = typeof rawName === 'string' ? rawName.trim() : '';
+    if (!cleanName) return null;
+    const key = cleanName.toLowerCase();
+    let rec = byKey.get(key);
+    if (!rec) {
+      rec = {
+        name: cleanName,
+        authorUrl: null,
+        originalCount: 0,
+        remakeCount: 0,
+        highResCount: 0,
+        totalCount: 0,
+        bestQualityTier: 'standard',
+      };
+      byKey.set(key, rec);
+    }
+    const safeUrl = sanitizeAuthorUrl(rawUrl);
+    if (safeUrl && !rec.authorUrl) {
+      rec.authorUrl = safeUrl;
+    }
+    const tier = QUALITY_TIER_META[qualityTier] ? qualityTier : 'standard';
+    if ((QUALITY_RANK[tier] || 1) > (QUALITY_RANK[rec.bestQualityTier] || 1)) {
+      rec.bestQualityTier = tier;
+    }
+    return rec;
+  };
+
+  for (const spot of list) {
+    if (!spot || typeof spot !== 'object') continue;
+    const discovered =
+      (typeof spot.discoveredBy === 'string' && spot.discoveredBy.trim()) ||
+      (typeof spot.author === 'string' && spot.author.trim()) ||
+      '';
+    const captured =
+      (typeof spot.capturedBy === 'string' && spot.capturedBy.trim()) ||
+      (typeof spot.remakeAuthor === 'string' && spot.remakeAuthor.trim()) ||
+      '';
+
+    if (!discovered && !captured) {
+      founderSpotCount += 1;
+      continue;
+    }
+
+    communitySpotCount += 1;
+    const tier = QUALITY_TIER_META[spot.qualityTier] ? spot.qualityTier : 'standard';
+    const isHighRes = tier === '4k' || tier === 'hd';
+
+    if (discovered && captured && discovered.toLowerCase() !== captured.toLowerCase()) {
+      const dRec = touch(discovered, 'standard', null);
+      if (dRec) {
+        dRec.originalCount += 1;
+        dRec.totalCount += 1;
+      }
+      const cRec = touch(captured, tier, spot.authorUrl);
+      if (cRec) {
+        cRec.remakeCount += 1;
+        cRec.totalCount += 1;
+        if (isHighRes) cRec.highResCount += 1;
+      }
+    } else {
+      const soleName = captured || discovered;
+      const rec = touch(soleName, tier, spot.authorUrl);
+      if (rec) {
+        rec.originalCount += 1;
+        rec.totalCount += 1;
+        if (isHighRes) rec.highResCount += 1;
+      }
+    }
+  }
+
+  const contributors = Array.from(byKey.values())
+    .sort(
+      (a, b) =>
+        b.totalCount - a.totalCount ||
+        b.originalCount - a.originalCount ||
+        b.highResCount - a.highResCount ||
+        a.name.localeCompare(b.name, 'zh-Hans-CN'),
+    )
+    .map((item, idx) => ({
+      ...item,
+      rank: idx + 1,
+      titleBadge: getContributorTitleBadge(item.totalCount),
+      qualityBadge: QUALITY_TIER_META[item.bestQualityTier]?.badge || null,
+    }));
+
+  return {
+    totalSpots: list.length,
+    founderSpotCount,
+    communitySpotCount,
+    contributors,
+  };
+}
+
 function bytesToBase64Url(bytes) {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 1) {
